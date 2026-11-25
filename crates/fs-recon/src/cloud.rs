@@ -21,16 +21,41 @@ pub enum CloudProvider {
 
 impl CloudProvider {
     pub fn all() -> Vec<CloudProvider> {
-        vec![CloudProvider::Aws, CloudProvider::Gcp, CloudProvider::Azure, CloudProvider::DigitalOcean]
+        vec![
+            CloudProvider::Aws,
+            CloudProvider::Gcp,
+            CloudProvider::Azure,
+            CloudProvider::DigitalOcean,
+        ]
     }
 }
 
 /// Default affixes applied to a base name when generating bucket candidates.
 fn bucket_affixes() -> Vec<&'static str> {
     vec![
-        "", "-prod", "-production", "-dev", "-staging", "-test", "-backup", "-backups", "-assets",
-        "-static", "-media", "-uploads", "-data", "-logs", "-public", "-private", "-internal",
-        "-cdn", "-images", "-files", "-archive", "-db", "-dump",
+        "",
+        "-prod",
+        "-production",
+        "-dev",
+        "-staging",
+        "-test",
+        "-backup",
+        "-backups",
+        "-assets",
+        "-static",
+        "-media",
+        "-uploads",
+        "-data",
+        "-logs",
+        "-public",
+        "-private",
+        "-internal",
+        "-cdn",
+        "-images",
+        "-files",
+        "-archive",
+        "-db",
+        "-dump",
     ]
 }
 
@@ -139,14 +164,16 @@ pub fn exposure_indicators(result: &HttpProbeResult) -> Vec<ExposureIndicator> {
             provider: provider.clone(),
             indicator: "storage_exists_private".into(),
             severity: Severity::Low,
-            detail: "Storage endpoint exists but denies access (bucket present, not public).".into(),
+            detail: "Storage endpoint exists but denies access (bucket present, not public)."
+                .into(),
         });
     }
 
     // CDN / origin headers worth mapping for origin-bypass research.
     for (k, v) in &result.headers {
         let kl = k.to_lowercase();
-        if (kl == "server" && (v.to_lowercase().contains("cloudfront") || v.to_lowercase().contains("cloudflare")))
+        if (kl == "server"
+            && (v.to_lowercase().contains("cloudfront") || v.to_lowercase().contains("cloudflare")))
             || kl == "x-amz-cf-id"
             || kl == "cf-ray"
             || kl == "x-cache"
@@ -172,7 +199,12 @@ mod tests {
     use std::collections::BTreeMap;
     use uuid::Uuid;
 
-    fn mk(url: &str, status: u16, title: &str, headers: BTreeMap<String, String>) -> HttpProbeResult {
+    fn mk(
+        url: &str,
+        status: u16,
+        title: &str,
+        headers: BTreeMap<String, String>,
+    ) -> HttpProbeResult {
         HttpProbeResult {
             id: Uuid::new_v4(),
             url: url.into(),
@@ -198,21 +230,37 @@ mod tests {
 
     #[test]
     fn scope_filters_storage() {
-        let scope = ScopePolicy { allow: vec!["amazonaws.com".into()], deny: vec![] };
+        let scope = ScopePolicy {
+            allow: vec!["amazonaws.com".into()],
+            deny: vec![],
+        };
         let c = storage_candidates_scoped(&["acme".into()], &CloudProvider::all(), &scope, 1000);
         assert!(c.iter().all(|u| u.contains("amazonaws.com")));
     }
 
     #[test]
     fn public_bucket_flagged_high() {
-        let r = mk("https://acme.s3.amazonaws.com/", 200, "ListBucketResult", BTreeMap::new());
+        let r = mk(
+            "https://acme.s3.amazonaws.com/",
+            200,
+            "ListBucketResult",
+            BTreeMap::new(),
+        );
         let ind = exposure_indicators(&r);
-        assert!(ind.iter().any(|i| i.indicator == "public_storage_200" && i.severity == Severity::High));
+        assert!(
+            ind.iter()
+                .any(|i| i.indicator == "public_storage_200" && i.severity == Severity::High)
+        );
     }
 
     #[test]
     fn private_bucket_flagged_low() {
-        let r = mk("https://acme.s3.amazonaws.com/", 403, "AccessDenied", BTreeMap::new());
+        let r = mk(
+            "https://acme.s3.amazonaws.com/",
+            403,
+            "AccessDenied",
+            BTreeMap::new(),
+        );
         let ind = exposure_indicators(&r);
         assert!(ind.iter().any(|i| i.indicator == "storage_exists_private"));
     }

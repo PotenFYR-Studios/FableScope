@@ -38,29 +38,111 @@ pub struct Technique {
 /// A curated subset of ATT&CK techniques for emulation planning.
 pub fn technique_catalog() -> Vec<Technique> {
     use Tactic::*;
-    let t = |id: &str, name: &str, tactic: Tactic, det: &str| Technique { id: id.into(), name: name.into(), tactic, detection_hint: det.into() };
+    let t = |id: &str, name: &str, tactic: Tactic, det: &str| Technique {
+        id: id.into(),
+        name: name.into(),
+        tactic,
+        detection_hint: det.into(),
+    };
     vec![
-        t("T1595", "Active Scanning", Reconnaissance, "IDS on scan patterns; rate anomalies"),
-        t("T1190", "Exploit Public-Facing Application", InitialAccess, "WAF/app logs; anomalous payloads"),
-        t("T1566", "Phishing", InitialAccess, "Mail gateway; user reporting"),
-        t("T1059", "Command and Scripting Interpreter", Execution, "EDR process/command-line logging"),
-        t("T1053", "Scheduled Task/Job", Persistence, "Task creation auditing"),
-        t("T1547", "Boot or Logon Autostart Execution", Persistence, "Autorun key monitoring"),
-        t("T1068", "Exploitation for Privilege Escalation", PrivilegeEscalation, "Kernel/EDR telemetry"),
-        t("T1055", "Process Injection", DefenseEvasion, "EDR memory telemetry"),
-        t("T1003", "OS Credential Dumping", CredentialAccess, "LSASS access auditing"),
-        t("T1558", "Steal or Forge Kerberos Tickets", CredentialAccess, "Kerberoast/TGS request anomalies"),
-        t("T1087", "Account Discovery", Discovery, "LDAP query auditing"),
-        t("T1021", "Remote Services", LateralMovement, "Auth logs; lateral SMB/RDP"),
-        t("T1005", "Data from Local System", Collection, "File access auditing"),
-        t("T1048", "Exfiltration Over Alternative Protocol", Exfiltration, "Egress/DNS monitoring"),
-        t("T1486", "Data Encrypted for Impact", Impact, "Mass file-change detection"),
+        t(
+            "T1595",
+            "Active Scanning",
+            Reconnaissance,
+            "IDS on scan patterns; rate anomalies",
+        ),
+        t(
+            "T1190",
+            "Exploit Public-Facing Application",
+            InitialAccess,
+            "WAF/app logs; anomalous payloads",
+        ),
+        t(
+            "T1566",
+            "Phishing",
+            InitialAccess,
+            "Mail gateway; user reporting",
+        ),
+        t(
+            "T1059",
+            "Command and Scripting Interpreter",
+            Execution,
+            "EDR process/command-line logging",
+        ),
+        t(
+            "T1053",
+            "Scheduled Task/Job",
+            Persistence,
+            "Task creation auditing",
+        ),
+        t(
+            "T1547",
+            "Boot or Logon Autostart Execution",
+            Persistence,
+            "Autorun key monitoring",
+        ),
+        t(
+            "T1068",
+            "Exploitation for Privilege Escalation",
+            PrivilegeEscalation,
+            "Kernel/EDR telemetry",
+        ),
+        t(
+            "T1055",
+            "Process Injection",
+            DefenseEvasion,
+            "EDR memory telemetry",
+        ),
+        t(
+            "T1003",
+            "OS Credential Dumping",
+            CredentialAccess,
+            "LSASS access auditing",
+        ),
+        t(
+            "T1558",
+            "Steal or Forge Kerberos Tickets",
+            CredentialAccess,
+            "Kerberoast/TGS request anomalies",
+        ),
+        t(
+            "T1087",
+            "Account Discovery",
+            Discovery,
+            "LDAP query auditing",
+        ),
+        t(
+            "T1021",
+            "Remote Services",
+            LateralMovement,
+            "Auth logs; lateral SMB/RDP",
+        ),
+        t(
+            "T1005",
+            "Data from Local System",
+            Collection,
+            "File access auditing",
+        ),
+        t(
+            "T1048",
+            "Exfiltration Over Alternative Protocol",
+            Exfiltration,
+            "Egress/DNS monitoring",
+        ),
+        t(
+            "T1486",
+            "Data Encrypted for Impact",
+            Impact,
+            "Mass file-change detection",
+        ),
     ]
 }
 
 /// Look up a technique by ATT&CK ID.
 pub fn technique(id: &str) -> Option<Technique> {
-    technique_catalog().into_iter().find(|t| t.id.eq_ignore_ascii_case(id))
+    technique_catalog()
+        .into_iter()
+        .find(|t| t.id.eq_ignore_ascii_case(id))
 }
 
 /// A step in an emulation plan.
@@ -91,7 +173,12 @@ pub enum RedTeamError {
 
 /// Build an emulation plan from a set of ATT&CK technique IDs, ordered by
 /// tactic. Refused unless `authorized` is true.
-pub fn build_plan(name: &str, technique_ids: &[String], objective: &str, authorized: bool) -> Result<EmulationPlan, RedTeamError> {
+pub fn build_plan(
+    name: &str,
+    technique_ids: &[String],
+    objective: &str,
+    authorized: bool,
+) -> Result<EmulationPlan, RedTeamError> {
     if !authorized {
         return Err(RedTeamError::NotAuthorized);
     }
@@ -103,7 +190,12 @@ pub fn build_plan(name: &str, technique_ids: &[String], objective: &str, authori
     let steps: Vec<PlanStep> = techs
         .iter()
         .enumerate()
-        .map(|(i, t)| PlanStep { order: i + 1, tactic: t.tactic, technique: t.clone(), objective: objective.to_string() })
+        .map(|(i, t)| PlanStep {
+            order: i + 1,
+            tactic: t.tactic,
+            technique: t.clone(),
+            objective: objective.to_string(),
+        })
         .collect();
     Ok(EmulationPlan {
         name: name.to_string(),
@@ -124,8 +216,14 @@ pub struct TechniqueEvidence {
 
 /// Map a free-text evidence note to a technique (by ID) for reporting.
 pub fn map_evidence(technique_id: &str, evidence: &str) -> Result<TechniqueEvidence, RedTeamError> {
-    let t = technique(technique_id).ok_or_else(|| RedTeamError::UnknownTechnique(technique_id.into()))?;
-    Ok(TechniqueEvidence { technique_id: t.id, technique_name: t.name, tactic: t.tactic, evidence: evidence.to_string() })
+    let t = technique(technique_id)
+        .ok_or_else(|| RedTeamError::UnknownTechnique(technique_id.into()))?;
+    Ok(TechniqueEvidence {
+        technique_id: t.id,
+        technique_name: t.name,
+        tactic: t.tactic,
+        evidence: evidence.to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -142,7 +240,10 @@ mod tests {
     #[test]
     fn plan_requires_authorization_and_orders_by_tactic() {
         let ids = vec!["T1048".into(), "T1190".into(), "T1003".into()];
-        assert_eq!(build_plan("op", &ids, "goal", false), Err(RedTeamError::NotAuthorized));
+        assert_eq!(
+            build_plan("op", &ids, "goal", false),
+            Err(RedTeamError::NotAuthorized)
+        );
         let plan = build_plan("op", &ids, "goal", true).unwrap();
         // Initial Access (T1190) should come before Credential Access (T1003) before Exfiltration (T1048).
         assert_eq!(plan.steps[0].technique.id, "T1190");
@@ -151,7 +252,10 @@ mod tests {
 
     #[test]
     fn unknown_technique_errors() {
-        assert!(matches!(build_plan("op", &["T0000".into()], "g", true), Err(RedTeamError::UnknownTechnique(_))));
+        assert!(matches!(
+            build_plan("op", &["T0000".into()], "g", true),
+            Err(RedTeamError::UnknownTechnique(_))
+        ));
     }
 
     #[test]

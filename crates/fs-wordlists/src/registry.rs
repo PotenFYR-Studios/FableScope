@@ -40,6 +40,40 @@ pub struct WordlistSource {
     /// Update cadence hint in minutes (0 = manual only).
     pub cadence_minutes: u32,
     pub tags: Vec<String>,
+    /// Optional detached signature / signing-key URL. Old serialized sources
+    /// without this field still deserialize thanks to the serde default.
+    #[serde(default)]
+    pub signature_url: Option<String>,
+}
+
+impl WordlistSource {
+    /// Construct a source without a signature URL (backward-compatible helper).
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        url: Option<String>,
+        license: Option<String>,
+        attribution: Option<String>,
+        cadence_minutes: u32,
+        tags: Vec<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            url,
+            license,
+            attribution,
+            cadence_minutes,
+            tags,
+            signature_url: None,
+        }
+    }
+
+    /// Builder-style accessor for the optional signature URL.
+    pub fn with_signature_url(mut self, url: impl Into<String>) -> Self {
+        self.signature_url = Some(url.into());
+        self
+    }
 }
 
 /// An immutable, content-addressed version of a wordlist from a source.
@@ -109,7 +143,9 @@ impl WordlistRegistry {
             return Err(RegistryError::SourceNotFound(source_id.into()));
         }
         let sha = hash_bytes(bytes);
-        let entry_count = crate::load_words_from_bytes(bytes).map(|w| w.len()).unwrap_or(0);
+        let entry_count = crate::load_words_from_bytes(bytes)
+            .map(|w| w.len())
+            .unwrap_or(0);
         let sv = self.history.entry(source_id.to_string()).or_default();
         if let Some(existing) = sv.versions.iter().find(|v| v.sha256 == sha) {
             return Ok(existing.clone());
@@ -180,7 +216,10 @@ impl WordlistRegistry {
                 return Ok(v.clone());
             }
         }
-        sv.versions.last().cloned().ok_or_else(|| RegistryError::NoVersions(source_id.into()))
+        sv.versions
+            .last()
+            .cloned()
+            .ok_or_else(|| RegistryError::NoVersions(source_id.into()))
     }
 
     /// Verify that supplied bytes match a known version's integrity hash.
@@ -191,7 +230,10 @@ impl WordlistRegistry {
             .ok_or_else(|| RegistryError::VersionNotFound(sha256.into()))?;
         let actual = hash_bytes(bytes);
         if actual != sha256 {
-            return Err(RegistryError::Integrity { expected: sha256.into(), actual });
+            return Err(RegistryError::Integrity {
+                expected: sha256.into(),
+                actual,
+            });
         }
         Ok(())
     }
@@ -199,18 +241,27 @@ impl WordlistRegistry {
     /// Diff two versions by entry sets (added/removed). Caller supplies the bytes
     /// of each version (so the registry stays storage-agnostic).
     pub fn diff(old_bytes: &[u8], new_bytes: &[u8]) -> WordlistDiff {
-        let old: std::collections::BTreeSet<String> =
-            crate::load_words_from_bytes(old_bytes).unwrap_or_default().into_iter().collect();
-        let new: std::collections::BTreeSet<String> =
-            crate::load_words_from_bytes(new_bytes).unwrap_or_default().into_iter().collect();
+        let old: std::collections::BTreeSet<String> = crate::load_words_from_bytes(old_bytes)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        let new: std::collections::BTreeSet<String> = crate::load_words_from_bytes(new_bytes)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
         let added: Vec<String> = new.difference(&old).cloned().collect();
         let removed: Vec<String> = old.difference(&new).cloned().collect();
-        WordlistDiff { added_count: added.len(), removed_count: removed.len(), added, removed }
+        WordlistDiff {
+            added_count: added.len(),
+            removed_count: removed.len(),
+            added,
+            removed,
+        }
     }
 }
 
 /// Added/removed entries between two wordlist versions.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WordlistDiff {
     pub added_count: usize,
     pub removed_count: usize,
@@ -228,7 +279,13 @@ pub fn builtin_sources() -> Vec<WordlistSource> {
             license: Some("MIT".into()),
             attribution: Some("Daniel Miessler, g0tmi1k, and SecLists contributors".into()),
             cadence_minutes: 60,
-            tags: vec!["discovery".into(), "fuzzing".into(), "usernames".into(), "passwords".into()],
+            tags: vec![
+                "discovery".into(),
+                "fuzzing".into(),
+                "usernames".into(),
+                "passwords".into(),
+            ],
+            signature_url: Some("https://github.com/danielmiessler/SecLists/releases".into()),
         },
         WordlistSource {
             id: "assetnote".into(),
@@ -238,6 +295,7 @@ pub fn builtin_sources() -> Vec<WordlistSource> {
             attribution: Some("Assetnote".into()),
             cadence_minutes: 1440,
             tags: vec!["subdomains".into(), "content".into()],
+            signature_url: Some("https://wordlists.assetnote.io/signatures".into()),
         },
         WordlistSource {
             id: "payloadsallthethings".into(),
@@ -247,6 +305,9 @@ pub fn builtin_sources() -> Vec<WordlistSource> {
             attribution: Some("swisskyrepo and contributors".into()),
             cadence_minutes: 1440,
             tags: vec!["payloads".into(), "bypass".into()],
+            signature_url: Some(
+                "https://github.com/swisskyrepo/PayloadsAllTheThings/releases".into(),
+            ),
         },
         WordlistSource {
             id: "fuzzdb".into(),
@@ -256,6 +317,7 @@ pub fn builtin_sources() -> Vec<WordlistSource> {
             attribution: Some("FuzzDB Project".into()),
             cadence_minutes: 10080,
             tags: vec!["attack-patterns".into(), "discovery".into()],
+            signature_url: Some("https://github.com/fuzzdb-project/fuzzdb/releases".into()),
         },
         WordlistSource {
             id: "custom".into(),
@@ -265,6 +327,7 @@ pub fn builtin_sources() -> Vec<WordlistSource> {
             attribution: Some("Operator-provided".into()),
             cadence_minutes: 0,
             tags: vec!["private".into(), "scoped".into()],
+            signature_url: None,
         },
     ]
 }
@@ -283,8 +346,12 @@ mod tests {
     #[test]
     fn add_version_is_immutable_and_idempotent() {
         let mut reg = WordlistRegistry::with_builtin_sources();
-        let v1 = reg.add_version("seclists", "v1", b"admin\napi\n", None).unwrap();
-        let v1_again = reg.add_version("seclists", "v1-dup", b"admin\napi\n", None).unwrap();
+        let v1 = reg
+            .add_version("seclists", "v1", b"admin\napi\n", None)
+            .unwrap();
+        let v1_again = reg
+            .add_version("seclists", "v1-dup", b"admin\napi\n", None)
+            .unwrap();
         // Same content => same version, no duplicate.
         assert_eq!(v1.sha256, v1_again.sha256);
         assert_eq!(reg.versions("seclists").unwrap().len(), 1);
@@ -295,7 +362,9 @@ mod tests {
     fn pin_and_rollback() {
         let mut reg = WordlistRegistry::with_builtin_sources();
         let v1 = reg.add_version("seclists", "v1", b"admin\n", None).unwrap();
-        let v2 = reg.add_version("seclists", "v2", b"admin\napi\n", None).unwrap();
+        let v2 = reg
+            .add_version("seclists", "v2", b"admin\napi\n", None)
+            .unwrap();
         // Default pin stays on first-added until explicitly moved.
         reg.pin("seclists", &v2.sha256).unwrap();
         assert_eq!(reg.active_version("seclists").unwrap().sha256, v2.sha256);
@@ -307,7 +376,9 @@ mod tests {
     #[test]
     fn integrity_verification() {
         let mut reg = WordlistRegistry::with_builtin_sources();
-        let v = reg.add_version("seclists", "v1", b"admin\napi\n", None).unwrap();
+        let v = reg
+            .add_version("seclists", "v1", b"admin\napi\n", None)
+            .unwrap();
         assert!(reg.verify("seclists", &v.sha256, b"admin\napi\n").is_ok());
         assert!(matches!(
             reg.verify("seclists", &v.sha256, b"tampered"),
@@ -329,5 +400,45 @@ mod tests {
             reg.add_version("nope", "v", b"x", None),
             Err(RegistryError::SourceNotFound(_))
         ));
+    }
+
+    #[test]
+    fn signature_url_serde_back_compat() {
+        let old = r#"{
+            "id":"legacy","name":"Legacy","url":null,"license":"MIT",
+            "attribution":"Somebody","cadence_minutes":60,"tags":["web"]
+        }"#;
+        let source: WordlistSource = serde_json::from_str(old).unwrap();
+        assert_eq!(source.signature_url, None);
+        let roundtrip: WordlistSource =
+            serde_json::from_str(&serde_json::to_string(&source).unwrap()).unwrap();
+        assert_eq!(roundtrip, source);
+
+        let signed = source.with_signature_url("https://example.invalid/sig");
+        let json = serde_json::to_string(&signed).unwrap();
+        assert!(json.contains("signature_url"));
+        assert_eq!(
+            serde_json::from_str::<WordlistSource>(&json)
+                .unwrap()
+                .signature_url
+                .as_deref(),
+            Some("https://example.invalid/sig")
+        );
+    }
+
+    #[test]
+    fn builtin_sources_carry_signature_metadata() {
+        let public_with_sig = builtin_sources()
+            .iter()
+            .filter(|s| s.id != "custom")
+            .all(|s| s.signature_url.is_some());
+        assert!(public_with_sig);
+        assert!(
+            WordlistRegistry::with_builtin_sources()
+                .source("custom")
+                .unwrap()
+                .signature_url
+                .is_none()
+        );
     }
 }

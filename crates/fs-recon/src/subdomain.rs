@@ -13,14 +13,86 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Common subdomain prefixes used for brute/permutation candidate generation.
 pub fn common_prefixes() -> Vec<&'static str> {
     vec![
-        "www", "api", "dev", "staging", "stage", "test", "qa", "uat", "admin", "portal", "app",
-        "apps", "mail", "smtp", "imap", "vpn", "git", "gitlab", "jenkins", "ci", "cd", "docs",
-        "status", "dashboard", "internal", "intranet", "beta", "demo", "cdn", "assets", "static",
-        "media", "img", "images", "files", "download", "support", "help", "blog", "shop", "store",
-        "secure", "login", "sso", "auth", "id", "account", "accounts", "db", "database", "cache",
-        "redis", "mongo", "s3", "storage", "backup", "old", "new", "mobile", "m", "ns1", "ns2",
-        "mx", "autodiscover", "owa", "exchange", "remote", "gw", "proxy", "monitor", "grafana",
-        "kibana", "prometheus", "k8s", "kube", "registry", "docker", "npm", "pypi", "artifactory",
+        "www",
+        "api",
+        "dev",
+        "staging",
+        "stage",
+        "test",
+        "qa",
+        "uat",
+        "admin",
+        "portal",
+        "app",
+        "apps",
+        "mail",
+        "smtp",
+        "imap",
+        "vpn",
+        "git",
+        "gitlab",
+        "jenkins",
+        "ci",
+        "cd",
+        "docs",
+        "status",
+        "dashboard",
+        "internal",
+        "intranet",
+        "beta",
+        "demo",
+        "cdn",
+        "assets",
+        "static",
+        "media",
+        "img",
+        "images",
+        "files",
+        "download",
+        "support",
+        "help",
+        "blog",
+        "shop",
+        "store",
+        "secure",
+        "login",
+        "sso",
+        "auth",
+        "id",
+        "account",
+        "accounts",
+        "db",
+        "database",
+        "cache",
+        "redis",
+        "mongo",
+        "s3",
+        "storage",
+        "backup",
+        "old",
+        "new",
+        "mobile",
+        "m",
+        "ns1",
+        "ns2",
+        "mx",
+        "autodiscover",
+        "owa",
+        "exchange",
+        "remote",
+        "gw",
+        "proxy",
+        "monitor",
+        "grafana",
+        "kibana",
+        "prometheus",
+        "k8s",
+        "kube",
+        "registry",
+        "docker",
+        "npm",
+        "pypi",
+        "artifactory",
     ]
 }
 
@@ -43,7 +115,9 @@ pub fn brute_candidates(root: &str, prefixes: &[String]) -> Vec<String> {
 /// permutation/mutation approach of tools like altdns/dnsgen, offline.
 pub fn permutation_candidates(root: &str, known: &[String]) -> Vec<String> {
     let root = root.trim().trim_start_matches('.').to_lowercase();
-    let envs = ["dev", "staging", "test", "prod", "qa", "uat", "internal", "old", "new", "v2"];
+    let envs = [
+        "dev", "staging", "test", "prod", "qa", "uat", "internal", "old", "new", "v2",
+    ];
     let mut out = BTreeSet::new();
     for k in known {
         // Extract the left-most label of a known subdomain.
@@ -135,15 +209,29 @@ impl AssetGraph {
         Self::default()
     }
 
-    pub fn add_node(&mut self, id: impl Into<String>, kind: impl Into<String>, source: impl Into<String>) {
+    pub fn add_node(
+        &mut self,
+        id: impl Into<String>,
+        kind: impl Into<String>,
+        source: impl Into<String>,
+    ) {
         let id = id.into().trim().to_lowercase();
         if id.is_empty() {
             return;
         }
-        self.nodes.entry(id.clone()).or_insert(AssetNode { id, kind: kind.into(), source: source.into() });
+        self.nodes.entry(id.clone()).or_insert(AssetNode {
+            id,
+            kind: kind.into(),
+            source: source.into(),
+        });
     }
 
-    pub fn add_edge(&mut self, from: impl Into<String>, to: impl Into<String>, relation: impl Into<String>) {
+    pub fn add_edge(
+        &mut self,
+        from: impl Into<String>,
+        to: impl Into<String>,
+        relation: impl Into<String>,
+    ) {
         let edge = AssetEdge {
             from: from.into().trim().to_lowercase(),
             to: to.into().trim().to_lowercase(),
@@ -194,7 +282,10 @@ mod tests {
 
     #[test]
     fn scope_filters_candidates() {
-        let scope = ScopePolicy { allow: vec!["example.com".into()], deny: vec!["admin".into()] };
+        let scope = ScopePolicy {
+            allow: vec!["example.com".into()],
+            deny: vec!["admin".into()],
+        };
         let c = generate_candidates("example.com", &[], &[], &scope, 1000);
         assert!(c.iter().all(|x| x.contains("example.com")));
         assert!(!c.iter().any(|x| x.starts_with("admin.")));

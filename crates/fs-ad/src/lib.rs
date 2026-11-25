@@ -14,11 +14,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ArtifactKind {
-    NtlmNtds,     // domain NTDS/secretsdump line (LM:NT)
-    NetNtlmV1,    // captured NetNTLMv1
-    NetNtlmV2,    // captured NetNTLMv2
-    Kerberoast,   // $krb5tgs$
-    AsRepRoast,   // $krb5asrep$
+    NtlmNtds,   // domain NTDS/secretsdump line (LM:NT)
+    NetNtlmV1,  // captured NetNTLMv1
+    NetNtlmV2,  // captured NetNTLMv2
+    Kerberoast, // $krb5tgs$
+    AsRepRoast, // $krb5asrep$
 }
 
 /// A normalized credential artifact (never contains a plaintext secret).
@@ -50,7 +50,11 @@ pub fn parse_ntds_line(line: &str) -> Option<CredentialArtifact> {
     }
     let lm = parts[2];
     let nt = parts[3];
-    if lm.len() != 32 || nt.len() != 32 || !lm.chars().all(|c| c.is_ascii_hexdigit()) || !nt.chars().all(|c| c.is_ascii_hexdigit()) {
+    if lm.len() != 32
+        || nt.len() != 32
+        || !lm.chars().all(|c| c.is_ascii_hexdigit())
+        || !nt.chars().all(|c| c.is_ascii_hexdigit())
+    {
         return None;
     }
     let (domain, username) = match parts[0].split_once('\\') {
@@ -65,14 +69,24 @@ pub fn parse_ntds_line(line: &str) -> Option<CredentialArtifact> {
         rationale.push("LM hash present — weak legacy hashing enabled".into());
         risk += 25;
     }
-    if username.as_deref().map(|u| {
-        let u = u.to_lowercase();
-        u == "administrator" || u.ends_with("admin") || u.ends_with("$") == false && u.contains("adm")
-    }).unwrap_or(false) {
+    if username
+        .as_deref()
+        .map(|u| {
+            let u = u.to_lowercase();
+            u == "administrator"
+                || u.ends_with("admin")
+                || u.ends_with("$") == false && u.contains("adm")
+        })
+        .unwrap_or(false)
+    {
         rationale.push("Privileged-looking account name".into());
         risk += 20;
     }
-    if username.as_deref().map(|u| u.ends_with('$')).unwrap_or(false) {
+    if username
+        .as_deref()
+        .map(|u| u.ends_with('$'))
+        .unwrap_or(false)
+    {
         rationale.push("Machine account".into());
         risk = risk.saturating_sub(10);
     }
@@ -105,13 +119,17 @@ pub fn parse_netntlm(line: &str) -> Option<CredentialArtifact> {
     // (field[2] is a 32-hex NT-proof string); NetNTLMv1 is
     // `domain:lmresp(48):ntresp(48):srvchal(16)` (field[2] is 48 hex).
     let is_hex = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit());
-    let looks_v2 = fields.get(2).map(|f| f.len() == 32 && is_hex(f)).unwrap_or(false);
+    let looks_v2 = fields
+        .get(2)
+        .map(|f| f.len() == 32 && is_hex(f))
+        .unwrap_or(false);
     let (kind, mode) = if looks_v2 {
         (ArtifactKind::NetNtlmV2, 5600)
     } else {
         (ArtifactKind::NetNtlmV1, 5500)
     };
-    let mut rationale = vec!["Captured network authentication — relayable/crackable if weak".into()];
+    let mut rationale =
+        vec!["Captured network authentication — relayable/crackable if weak".into()];
     let mut risk = if looks_v2 { 55 } else { 70 };
     if !looks_v2 {
         rationale.push("NetNTLMv1 — downgradeable and fast to crack".into());
@@ -143,12 +161,17 @@ pub fn parse_kerberos(blob: &str) -> Option<CredentialArtifact> {
     //  krb5asrep: `$krb5asrep$<etype>$<user>@<realm>:<blob>`
     let username = match kind {
         ArtifactKind::Kerberoast => b.split('*').nth(1).and_then(|s| s.split('$').next()),
-        _ => b.strip_prefix("$krb5asrep$").and_then(|r| r.split('$').nth(1)).and_then(|r| r.split(['@', ':']).next()),
+        _ => b
+            .strip_prefix("$krb5asrep$")
+            .and_then(|r| r.split('$').nth(1))
+            .and_then(|r| r.split(['@', ':']).next()),
     }
     .map(|s| s.trim().to_string())
     .filter(|s| !s.is_empty());
     let rationale = match kind {
-        ArtifactKind::Kerberoast => vec!["Service account TGS — crackable offline (Kerberoasting)".into()],
+        ArtifactKind::Kerberoast => {
+            vec!["Service account TGS — crackable offline (Kerberoasting)".into()]
+        }
         _ => vec!["AS-REP without pre-auth — crackable offline (AS-REP Roasting)".into()],
     };
     Some(CredentialArtifact {
@@ -200,7 +223,10 @@ pub fn import_bloodhound(doc: &serde_json::Value, kind: &str) -> Vec<AdObject> {
         .unwrap_or_default();
     let mut out = Vec::new();
     for it in items {
-        let props = it.get("Properties").or_else(|| it.get("properties")).unwrap_or(&it);
+        let props = it
+            .get("Properties")
+            .or_else(|| it.get("properties"))
+            .unwrap_or(&it);
         let name = props
             .get("name")
             .or_else(|| props.get("samaccountname"))
@@ -215,7 +241,11 @@ pub fn import_bloodhound(doc: &serde_json::Value, kind: &str) -> Vec<AdObject> {
         let spns: Vec<String> = props
             .get("serviceprincipalnames")
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
             .unwrap_or_default();
         let mut risk_tags = Vec::new();
         if admin_count == Some(true) {
@@ -227,13 +257,24 @@ pub fn import_bloodhound(doc: &serde_json::Value, kind: &str) -> Vec<AdObject> {
         if props.get("dontreqpreauth").and_then(|v| v.as_bool()) == Some(true) {
             risk_tags.push("no Kerberos pre-auth (AS-REP roastable)".into());
         }
-        if props.get("unconstraineddelegation").and_then(|v| v.as_bool()) == Some(true) {
+        if props
+            .get("unconstraineddelegation")
+            .and_then(|v| v.as_bool())
+            == Some(true)
+        {
             risk_tags.push("unconstrained delegation".into());
         }
         if enabled == Some(false) {
             risk_tags.push("disabled".into());
         }
-        out.push(AdObject { kind: kind.to_string(), name, enabled, admin_count, spns, risk_tags });
+        out.push(AdObject {
+            kind: kind.to_string(),
+            name,
+            enabled,
+            admin_count,
+            spns,
+            risk_tags,
+        });
     }
     out
 }
@@ -250,9 +291,15 @@ pub struct AdSummary {
 }
 
 pub fn summarize(artifacts: &[CredentialArtifact]) -> AdSummary {
-    let mut s = AdSummary { total: artifacts.len(), generated_at: Some(Utc::now()), ..Default::default() };
+    let mut s = AdSummary {
+        total: artifacts.len(),
+        generated_at: Some(Utc::now()),
+        ..Default::default()
+    };
     for a in artifacts {
-        if matches!(a.kind, ArtifactKind::NtlmNtds) && a.rationale.iter().any(|r| r.contains("LM hash present")) {
+        if matches!(a.kind, ArtifactKind::NtlmNtds)
+            && a.rationale.iter().any(|r| r.contains("LM hash present"))
+        {
             s.lm_enabled += 1;
         }
         if a.kind == ArtifactKind::Kerberoast {
@@ -274,7 +321,10 @@ mod tests {
 
     #[test]
     fn parses_ntds_with_lm_enabled() {
-        let a = parse_ntds_line("CORP\\admin:1104:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:::").unwrap();
+        let a = parse_ntds_line(
+            "CORP\\admin:1104:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:::",
+        )
+        .unwrap();
         assert_eq!(a.kind, ArtifactKind::NtlmNtds);
         assert_eq!(a.domain.as_deref(), Some("CORP"));
         assert_eq!(a.username.as_deref(), Some("admin"));
@@ -284,7 +334,10 @@ mod tests {
 
     #[test]
     fn empty_lm_is_lower_risk() {
-        let line = format!("CORP\\svc:1105:{}:cccccccccccccccccccccccccccccccc:::", EMPTY_LM);
+        let line = format!(
+            "CORP\\svc:1105:{}:cccccccccccccccccccccccccccccccc:::",
+            EMPTY_LM
+        );
         let a = parse_ntds_line(&line).unwrap();
         assert!(a.rationale.iter().any(|r| r.contains("LM hash disabled")));
     }
@@ -312,13 +365,20 @@ mod tests {
         ]});
         let objs = import_bloodhound(&doc, "user");
         assert_eq!(objs.len(), 1);
-        assert!(objs[0].risk_tags.iter().any(|t| t.contains("Kerberoastable")));
+        assert!(
+            objs[0]
+                .risk_tags
+                .iter()
+                .any(|t| t.contains("Kerberoastable"))
+        );
         assert!(objs[0].risk_tags.iter().any(|t| t.contains("adminCount")));
     }
 
     #[test]
     fn summary_counts() {
-        let arts = parse_dump("$krb5tgs$23$*a$b$c*$dd\n$krb5asrep$23$u@R:aa$bb\nCORP\\u:1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:::");
+        let arts = parse_dump(
+            "$krb5tgs$23$*a$b$c*$dd\n$krb5asrep$23$u@R:aa$bb\nCORP\\u:1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:::",
+        );
         let s = summarize(&arts);
         assert_eq!(s.total, 3);
         assert_eq!(s.kerberoastable, 1);

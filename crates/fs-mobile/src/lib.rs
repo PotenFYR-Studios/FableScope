@@ -19,16 +19,32 @@ pub struct MobileObservation {
 }
 
 fn obs(check: &str, masvs: &str, sev: &str, detail: impl Into<String>) -> MobileObservation {
-    MobileObservation { check: check.into(), masvs: masvs.into(), severity: sev.into(), detail: detail.into() }
+    MobileObservation {
+        check: check.into(),
+        masvs: masvs.into(),
+        severity: sev.into(),
+        detail: detail.into(),
+    }
 }
 
 /// Dangerous Android permissions worth flagging for review.
 fn dangerous_permissions() -> &'static [&'static str] {
     &[
-        "READ_SMS", "SEND_SMS", "RECEIVE_SMS", "READ_CONTACTS", "WRITE_CONTACTS",
-        "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "RECORD_AUDIO", "CAMERA",
-        "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_CALL_LOG", "READ_PHONE_STATE",
-        "REQUEST_INSTALL_PACKAGES", "SYSTEM_ALERT_WINDOW",
+        "READ_SMS",
+        "SEND_SMS",
+        "RECEIVE_SMS",
+        "READ_CONTACTS",
+        "WRITE_CONTACTS",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "RECORD_AUDIO",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_CALL_LOG",
+        "READ_PHONE_STATE",
+        "REQUEST_INSTALL_PACKAGES",
+        "SYSTEM_ALERT_WINDOW",
     ]
 }
 
@@ -38,7 +54,10 @@ fn find_tags<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
     let mut i = 0;
     while let Some(p) = xml[i..].find(&open) {
         let start = i + p;
-        let end = xml[start..].find('>').map(|e| start + e + 1).unwrap_or(xml.len());
+        let end = xml[start..]
+            .find('>')
+            .map(|e| start + e + 1)
+            .unwrap_or(xml.len());
         out.push(&xml[start..end]);
         i = end;
     }
@@ -62,7 +81,12 @@ pub fn analyze_android_manifest(xml: &str) -> Vec<MobileObservation> {
         if let Some(name) = attr(t, "android:name") {
             let short = name.rsplit('.').next().unwrap_or(name);
             if dangerous_permissions().contains(&short) {
-                out.push(obs("Dangerous permission", "MASVS-PLATFORM-1", "low", format!("Requests dangerous permission: {short}")));
+                out.push(obs(
+                    "Dangerous permission",
+                    "MASVS-PLATFORM-1",
+                    "low",
+                    format!("Requests dangerous permission: {short}"),
+                ));
             }
         }
     }
@@ -70,14 +94,29 @@ pub fn analyze_android_manifest(xml: &str) -> Vec<MobileObservation> {
     // application-level flags.
     for app in find_tags(xml, "application") {
         if attr(app, "android:debuggable") == Some("true") {
-            out.push(obs("Debuggable application", "MASVS-RESILIENCE-2", "high", "android:debuggable=\"true\" ships a debuggable build."));
+            out.push(obs(
+                "Debuggable application",
+                "MASVS-RESILIENCE-2",
+                "high",
+                "android:debuggable=\"true\" ships a debuggable build.",
+            ));
         }
         match attr(app, "android:allowBackup") {
-            Some("true") | None => out.push(obs("Backups allowed", "MASVS-STORAGE-2", "medium", "android:allowBackup is true/unset — app data can be extracted via adb backup.")),
+            Some("true") | None => out.push(obs(
+                "Backups allowed",
+                "MASVS-STORAGE-2",
+                "medium",
+                "android:allowBackup is true/unset — app data can be extracted via adb backup.",
+            )),
             _ => {}
         }
         if attr(app, "android:usesCleartextTraffic") == Some("true") {
-            out.push(obs("Cleartext traffic allowed", "MASVS-NETWORK-1", "high", "android:usesCleartextTraffic=\"true\" permits unencrypted HTTP."));
+            out.push(obs(
+                "Cleartext traffic allowed",
+                "MASVS-NETWORK-1",
+                "high",
+                "android:usesCleartextTraffic=\"true\" permits unencrypted HTTP.",
+            ));
         }
     }
 
@@ -112,7 +151,10 @@ pub struct MobileSummary {
 }
 
 pub fn summarize(obs: &[MobileObservation]) -> MobileSummary {
-    let mut s = MobileSummary { total: obs.len(), ..Default::default() };
+    let mut s = MobileSummary {
+        total: obs.len(),
+        ..Default::default()
+    };
     for o in obs {
         match o.severity.as_str() {
             "high" => s.high += 1,
@@ -143,7 +185,10 @@ mod tests {
     #[test]
     fn flags_dangerous_permission() {
         let o = analyze_android_manifest(MANIFEST);
-        assert!(o.iter().any(|x| x.check == "Dangerous permission" && x.detail.contains("READ_SMS")));
+        assert!(
+            o.iter()
+                .any(|x| x.check == "Dangerous permission" && x.detail.contains("READ_SMS"))
+        );
         // INTERNET is not dangerous -> not flagged.
         assert!(!o.iter().any(|x| x.detail.contains("INTERNET")));
     }
@@ -151,7 +196,10 @@ mod tests {
     #[test]
     fn flags_app_flags() {
         let o = analyze_android_manifest(MANIFEST);
-        assert!(o.iter().any(|x| x.check == "Debuggable application" && x.severity == "high"));
+        assert!(
+            o.iter()
+                .any(|x| x.check == "Debuggable application" && x.severity == "high")
+        );
         assert!(o.iter().any(|x| x.check == "Backups allowed"));
         assert!(o.iter().any(|x| x.check == "Cleartext traffic allowed"));
     }
@@ -159,7 +207,9 @@ mod tests {
     #[test]
     fn flags_exported_without_permission_but_not_guarded() {
         let o = analyze_android_manifest(MANIFEST);
-        assert!(o.iter().any(|x| x.check.contains("Exported") && x.detail.contains("provider") && x.severity == "high"));
+        assert!(o.iter().any(|x| x.check.contains("Exported")
+            && x.detail.contains("provider")
+            && x.severity == "high"));
         assert!(o.iter().any(|x| x.detail.contains("activity")));
         // The service has a permission guard -> not flagged.
         assert!(!o.iter().any(|x| x.detail.contains("'.Safe'")));

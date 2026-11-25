@@ -155,7 +155,11 @@ impl OobEngine {
             created_at: Utc::now(),
         };
         self.correlations.insert(tok.clone(), corr.clone());
-        Some(OobPayload { correlation: corr, interaction_host, payload })
+        Some(OobPayload {
+            correlation: corr,
+            interaction_host,
+            payload,
+        })
     }
 
     pub fn active_count(&self) -> usize {
@@ -168,7 +172,10 @@ impl OobEngine {
         let host = cb.host.to_lowercase();
         for (tok, corr) in &self.correlations {
             if host.contains(tok.as_str()) {
-                return Some(ConfirmedInteraction { correlation: corr.clone(), callback: cb.clone() });
+                return Some(ConfirmedInteraction {
+                    correlation: corr.clone(),
+                    callback: cb.clone(),
+                });
             }
         }
         None
@@ -176,7 +183,10 @@ impl OobEngine {
 
     /// Match a batch of callbacks, returning all confirmed interactions.
     pub fn match_all(&self, callbacks: &[Callback]) -> Vec<ConfirmedInteraction> {
-        callbacks.iter().filter_map(|c| self.match_callback(c)).collect()
+        callbacks
+            .iter()
+            .filter_map(|c| self.match_callback(c))
+            .collect()
     }
 }
 
@@ -209,19 +219,33 @@ mod tests {
     use super::*;
 
     fn provider() -> StaticProvider {
-        StaticProvider { name: "test".into(), domain: "oob.example.net".into(), active: true }
+        StaticProvider {
+            name: "test".into(),
+            domain: "oob.example.net".into(),
+            active: true,
+        }
     }
 
     #[test]
     fn inactive_provider_blocks_blind_check() {
         let mut eng = OobEngine::new();
-        assert!(eng.mint(&NullProvider, OobClass::Ssrf, "https://t/", None).is_none());
+        assert!(
+            eng.mint(&NullProvider, OobClass::Ssrf, "https://t/", None)
+                .is_none()
+        );
     }
 
     #[test]
     fn mint_embeds_token_in_payload() {
         let mut eng = OobEngine::new();
-        let p = eng.mint(&provider(), OobClass::Ssrf, "https://t/?url=", Some("FS-WEB-004".into())).unwrap();
+        let p = eng
+            .mint(
+                &provider(),
+                OobClass::Ssrf,
+                "https://t/?url=",
+                Some("FS-WEB-004".into()),
+            )
+            .unwrap();
         assert!(p.payload.contains(&p.correlation.token));
         assert!(p.interaction_host.ends_with("oob.example.net"));
         assert_eq!(eng.active_count(), 1);
@@ -230,8 +254,16 @@ mod tests {
     #[test]
     fn callback_with_token_confirms() {
         let mut eng = OobEngine::new();
-        let p = eng.mint(&provider(), OobClass::DnsPingback, "https://t/", None).unwrap();
-        let cb = Callback { host: format!("{}.oob.example.net", p.correlation.token), protocol: "dns".into(), source_ip: Some("1.2.3.4".into()), at: Utc::now(), raw: None };
+        let p = eng
+            .mint(&provider(), OobClass::DnsPingback, "https://t/", None)
+            .unwrap();
+        let cb = Callback {
+            host: format!("{}.oob.example.net", p.correlation.token),
+            protocol: "dns".into(),
+            source_ip: Some("1.2.3.4".into()),
+            at: Utc::now(),
+            raw: None,
+        };
         let confirmed = eng.match_callback(&cb).unwrap();
         assert_eq!(confirmed.correlation.id, p.correlation.id);
     }
@@ -239,8 +271,15 @@ mod tests {
     #[test]
     fn unrelated_callback_does_not_confirm() {
         let mut eng = OobEngine::new();
-        eng.mint(&provider(), OobClass::Ssrf, "https://t/", None).unwrap();
-        let cb = Callback { host: "someoneelse.oob.example.net".into(), protocol: "http".into(), source_ip: None, at: Utc::now(), raw: None };
+        eng.mint(&provider(), OobClass::Ssrf, "https://t/", None)
+            .unwrap();
+        let cb = Callback {
+            host: "someoneelse.oob.example.net".into(),
+            protocol: "http".into(),
+            source_ip: None,
+            at: Utc::now(),
+            raw: None,
+        };
         assert!(eng.match_callback(&cb).is_none());
     }
 
@@ -248,7 +287,9 @@ mod tests {
     fn payloads_are_detection_only() {
         // RCE primitive is a benign nslookup, not a destructive command.
         let mut eng = OobEngine::new();
-        let p = eng.mint(&provider(), OobClass::BlindRce, "https://t/", None).unwrap();
+        let p = eng
+            .mint(&provider(), OobClass::BlindRce, "https://t/", None)
+            .unwrap();
         assert!(p.payload.starts_with("nslookup "));
         assert!(!p.payload.contains("rm ") && !p.payload.contains("del "));
     }
@@ -259,9 +300,27 @@ mod tests {
         let a = eng.mint(&provider(), OobClass::Ssrf, "a", None).unwrap();
         let b = eng.mint(&provider(), OobClass::Xxe, "b", None).unwrap();
         let cbs = vec![
-            Callback { host: format!("{}.oob.example.net", a.correlation.token), protocol: "http".into(), source_ip: None, at: Utc::now(), raw: None },
-            Callback { host: format!("{}.oob.example.net", b.correlation.token), protocol: "http".into(), source_ip: None, at: Utc::now(), raw: None },
-            Callback { host: "noise.oob.example.net".into(), protocol: "dns".into(), source_ip: None, at: Utc::now(), raw: None },
+            Callback {
+                host: format!("{}.oob.example.net", a.correlation.token),
+                protocol: "http".into(),
+                source_ip: None,
+                at: Utc::now(),
+                raw: None,
+            },
+            Callback {
+                host: format!("{}.oob.example.net", b.correlation.token),
+                protocol: "http".into(),
+                source_ip: None,
+                at: Utc::now(),
+                raw: None,
+            },
+            Callback {
+                host: "noise.oob.example.net".into(),
+                protocol: "dns".into(),
+                source_ip: None,
+                at: Utc::now(),
+                raw: None,
+            },
         ];
         assert_eq!(eng.match_all(&cbs).len(), 2);
     }

@@ -44,10 +44,15 @@ fn row_status(row: &serde_json::Value) -> Option<u16> {
 impl Filter {
     pub fn matches(&self, row: &serde_json::Value) -> bool {
         match self {
-            Filter::StatusIn { values } => row_status(row).map(|s| values.contains(&s)).unwrap_or(false),
+            Filter::StatusIn { values } => row_status(row)
+                .map(|s| values.contains(&s))
+                .unwrap_or(false),
             Filter::StatusClass { class } => &status_class(row_status(row)) == class,
             Filter::LengthBetween { min, max } => {
-                let len = row.get("content_length").and_then(|v| v.as_u64()).unwrap_or(0);
+                let len = row
+                    .get("content_length")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
                 len >= *min && len <= *max
             }
             Filter::TitleContains { needle } => row
@@ -109,7 +114,9 @@ pub fn group(rows: &[serde_json::Value], by: GroupBy) -> Vec<GroupResult> {
     let mut groups: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
     for r in rows {
         let key = match by {
-            GroupBy::Status => row_status(r).map(|s| s.to_string()).unwrap_or_else(|| "err".into()),
+            GroupBy::Status => row_status(r)
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "err".into()),
             GroupBy::StatusClass => status_class(row_status(r)),
             GroupBy::ContentType => r
                 .get("content_type")
@@ -126,7 +133,11 @@ pub fn group(rows: &[serde_json::Value], by: GroupBy) -> Vec<GroupResult> {
     }
     let mut out: Vec<GroupResult> = groups
         .into_iter()
-        .map(|(key, rows)| GroupResult { key, count: rows.len(), rows })
+        .map(|(key, rows)| GroupResult {
+            key,
+            count: rows.len(),
+            rows,
+        })
         .collect();
     out.sort_by(|a, b| b.count.cmp(&a.count));
     out
@@ -152,7 +163,14 @@ mod tests {
 
     #[test]
     fn title_and_negation() {
-        let out = apply_filters(&rows(), &[Filter::Not { inner: Box::new(Filter::TitleContains { needle: "forbidden".into() }) }]);
+        let out = apply_filters(
+            &rows(),
+            &[Filter::Not {
+                inner: Box::new(Filter::TitleContains {
+                    needle: "forbidden".into(),
+                }),
+            }],
+        );
         assert_eq!(out.len(), 2);
     }
 

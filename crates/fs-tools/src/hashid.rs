@@ -25,7 +25,12 @@ fn is_hex(s: &str) -> bool {
 }
 
 fn hc(name: &str, mode: Option<u32>, john: Option<&str>, conf: u8) -> HashCandidate {
-    HashCandidate { name: name.into(), hashcat_mode: mode, john_format: john.map(String::from), confidence: conf }
+    HashCandidate {
+        name: name.into(),
+        hashcat_mode: mode,
+        john_format: john.map(String::from),
+        confidence: conf,
+    }
 }
 
 /// Identify likely hash types for a single hash string, ranked by confidence.
@@ -82,20 +87,49 @@ pub fn identify(input: &str) -> Vec<HashCandidate> {
         }
     }
     if h.starts_with("$krb5tgs$") {
-        out.push(hc("Kerberos 5 TGS-REP (Kerberoast)", Some(13100), Some("krb5tgs"), 99));
+        out.push(hc(
+            "Kerberos 5 TGS-REP (Kerberoast)",
+            Some(13100),
+            Some("krb5tgs"),
+            99,
+        ));
     }
     if h.starts_with("$krb5asrep$") {
-        out.push(hc("Kerberos 5 AS-REP (AS-REP Roast)", Some(18200), Some("krb5asrep"), 99));
+        out.push(hc(
+            "Kerberos 5 AS-REP (AS-REP Roast)",
+            Some(18200),
+            Some("krb5asrep"),
+            99,
+        ));
     }
     if h.starts_with("$krb5pa$") {
-        out.push(hc("Kerberos 5 AS-REQ Pre-Auth", Some(7500), Some("krb5pa-md5"), 97));
+        out.push(hc(
+            "Kerberos 5 AS-REQ Pre-Auth",
+            Some(7500),
+            Some("krb5pa-md5"),
+            97,
+        ));
+    }
+
+    // --- DCC / DCC2 (domain cached credentials) ---
+    // Hashcat: 1100 = DCC (MS Cache), 2100 = DCC2 (MS Cache2).
+    if h.to_ascii_uppercase().contains("$DCC2$") {
+        out.push(hc("DCC2 (MS Cache2)", Some(2100), Some("mscash2"), 99));
+    }
+    if h.to_ascii_uppercase().contains("$DCC$") {
+        out.push(hc("DCC (MS Cache)", Some(1100), Some("mscash"), 99));
     }
 
     // --- NTLM / DCC (structured colon forms) ---
     if h.contains(':') && !h.contains("::") {
         let parts: Vec<&str> = h.split(':').collect();
         // pwdump line: user:rid:LM:NT:::
-        if parts.len() >= 4 && parts[2].len() == 32 && parts[3].len() == 32 && is_hex(parts[2]) && is_hex(parts[3]) {
+        if parts.len() >= 4
+            && parts[2].len() == 32
+            && parts[3].len() == 32
+            && is_hex(parts[2])
+            && is_hex(parts[3])
+        {
             out.push(hc("NTLM (from pwdump line)", Some(1000), Some("NT"), 90));
             out.push(hc("LM (from pwdump line)", Some(3000), Some("LM"), 70));
         }
@@ -109,6 +143,12 @@ pub fn identify(input: &str) -> Vec<HashCandidate> {
                 out.push(hc("MD5", Some(0), Some("Raw-MD5"), 65));
                 out.push(hc("MD4", Some(900), Some("Raw-MD4"), 40));
                 out.push(hc("LM", Some(3000), Some("LM"), 35));
+                out.push(hc(
+                    "DCC2 (MS Cache2, unprefixed)",
+                    Some(2100),
+                    Some("mscash2"),
+                    25,
+                ));
             }
             40 => {
                 out.push(hc("SHA-1", Some(100), Some("Raw-SHA1"), 70));
@@ -117,14 +157,27 @@ pub fn identify(input: &str) -> Vec<HashCandidate> {
             56 => out.push(hc("SHA-224", Some(1300), Some("Raw-SHA224"), 70)),
             64 => {
                 out.push(hc("SHA-256", Some(1400), Some("Raw-SHA256"), 70));
-                out.push(hc("SHA3-256/Keccak-256", Some(17600), Some("Raw-Keccak-256"), 35));
+                out.push(hc(
+                    "SHA3-256/Keccak-256",
+                    Some(17600),
+                    Some("Raw-Keccak-256"),
+                    35,
+                ));
             }
             96 => out.push(hc("SHA-384", Some(10800), Some("Raw-SHA384"), 70)),
             128 => {
                 out.push(hc("SHA-512", Some(1700), Some("Raw-SHA512"), 70));
                 out.push(hc("Whirlpool", Some(6100), Some("whirlpool"), 40));
             }
-            16 => out.push(hc("MySQL 3.x (pre-4.1)", Some(200), Some("mysql"), 60)),
+            16 => {
+                out.push(hc("MySQL 3.x (pre-4.1)", Some(200), Some("mysql"), 60));
+                out.push(hc(
+                    "DCC (MS Cache, unprefixed)",
+                    Some(1100),
+                    Some("mscash"),
+                    30,
+                ));
+            }
             _ => {}
         }
     }
@@ -181,5 +234,20 @@ mod tests {
     #[test]
     fn empty_is_empty() {
         assert!(identify("   ").is_empty());
+    }
+
+    #[test]
+    fn identifies_dcc_and_dcc2() {
+        let dcc2 = best("$DCC2$10240#user#8846f7eaee8fb117ad06bdd830b7586c").unwrap();
+        assert_eq!(dcc2.name, "DCC2 (MS Cache2)");
+        assert_eq!(dcc2.hashcat_mode, Some(2100));
+        assert_eq!(dcc2.john_format.as_deref(), Some("mscash2"));
+
+        let dcc = best("$DCC$8846f7eaee8fb117ad06bdd830b7586c").unwrap();
+        assert_eq!(dcc.hashcat_mode, Some(1100));
+        assert_eq!(dcc.john_format.as_deref(), Some("mscash"));
+
+        let raw = identify("8846f7eaee8fb117ad06bdd830b7586c");
+        assert!(raw.iter().any(|c| c.name.contains("DCC2")));
     }
 }

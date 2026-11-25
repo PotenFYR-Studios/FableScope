@@ -16,15 +16,20 @@ pub mod specimport;
 pub mod subdomain;
 pub mod webcheck;
 
-pub use crawl::{extract as extract_page, in_scope_links, PageExtract};
-pub use specimport::{parse_graphql_sdl, parse_openapi, ApiEndpoint, ApiInventory, ApiParam};
-pub use webcheck::{analyze_all as analyze_web, diff_responses, WebObservation};
+pub use crawl::{PageExtract, extract as extract_page, in_scope_links};
+pub use specimport::{ApiEndpoint, ApiInventory, ApiParam, parse_graphql_sdl, parse_openapi};
+pub use webcheck::{WebObservation, analyze_all as analyze_web, diff_responses};
 
-pub use cloud::{exposure_indicators, storage_candidates_scoped, CloudProvider, ExposureIndicator};
-pub use filter::{apply_filters, group, Filter, GroupBy};
-pub use fingerprint::{calibrate, cluster, dedup, fingerprint as response_fingerprint, novelty_score, Baseline, Cluster};
-pub use mutators::{default_strategies, generate as generate_payloads, generate_many, Mutator, Payload};
-pub use subdomain::{candidate_urls, generate_candidates as subdomain_candidates, AssetGraph};
+pub use cloud::{CloudProvider, ExposureIndicator, exposure_indicators, storage_candidates_scoped};
+pub use filter::{Filter, GroupBy, apply_filters, group};
+pub use fingerprint::{
+    Baseline, Cluster, calibrate, cluster, dedup, fingerprint as response_fingerprint,
+    novelty_score,
+};
+pub use mutators::{
+    Mutator, Payload, default_strategies, generate as generate_payloads, generate_many,
+};
+pub use subdomain::{AssetGraph, candidate_urls, generate_candidates as subdomain_candidates};
 
 pub type Result<T> = std::result::Result<T, ReconError>;
 
@@ -74,11 +79,19 @@ pub struct HttpProbeResult {
     pub headers: BTreeMap<String, String>,
 }
 
-pub async fn probe_urls(urls: Vec<String>, scope: &ScopePolicy, cfg: &ReconConfig) -> Result<Vec<HttpProbeResult>> {
+pub async fn probe_urls(
+    urls: Vec<String>,
+    scope: &ScopePolicy,
+    cfg: &ReconConfig,
+) -> Result<Vec<HttpProbeResult>> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_millis(cfg.timeout_ms))
         .user_agent(&cfg.user_agent)
-        .redirect(if cfg.follow_redirects { reqwest::redirect::Policy::limited(5) } else { reqwest::redirect::Policy::none() })
+        .redirect(if cfg.follow_redirects {
+            reqwest::redirect::Policy::limited(5)
+        } else {
+            reqwest::redirect::Policy::none()
+        })
         .build()?;
 
     let sem = std::sync::Arc::new(Semaphore::new(cfg.concurrency.max(1)));
@@ -102,7 +115,9 @@ pub async fn probe_urls(urls: Vec<String>, scope: &ScopePolicy, cfg: &ReconConfi
 
     let mut out = Vec::new();
     while let Some(r) = set.join_next().await {
-        if let Ok(item) = r { out.push(item); }
+        if let Ok(item) = r {
+            out.push(item);
+        }
     }
     out.sort_by(|a, b| a.url.cmp(&b.url));
     Ok(out)
@@ -115,21 +130,56 @@ async fn probe_one(client: &reqwest::Client, url: String) -> HttpProbeResult {
         Ok(resp) => {
             let status = resp.status().as_u16();
             let final_url = Some(resp.url().to_string());
-            let content_type = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(|s| s.to_string());
-            let content_length = resp.headers().get(reqwest::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|s| s.parse().ok());
+            let content_type = resp
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string());
+            let content_length = resp
+                .headers()
+                .get(reqwest::header::CONTENT_LENGTH)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse().ok());
             let mut headers = BTreeMap::new();
             for (k, v) in resp.headers().iter().take(20) {
                 headers.insert(k.to_string(), v.to_str().unwrap_or("<bin>").to_string());
             }
             let body = resp.text().await.unwrap_or_default();
             let title = extract_title(&body);
-            let severity_hint = if status >= 500 { Severity::Medium } else if status == 200 { Severity::Info } else { Severity::Low };
-            HttpProbeResult { id, url, status: Some(status), title, content_length, content_type, final_url, error: None, severity_hint, timestamp, headers }
+            let severity_hint = if status >= 500 {
+                Severity::Medium
+            } else if status == 200 {
+                Severity::Info
+            } else {
+                Severity::Low
+            };
+            HttpProbeResult {
+                id,
+                url,
+                status: Some(status),
+                title,
+                content_length,
+                content_type,
+                final_url,
+                error: None,
+                severity_hint,
+                timestamp,
+                headers,
+            }
         }
         Err(e) => HttpProbeResult {
-            id, url, status: None, title: None, content_length: None, content_type: None, final_url: None,
-            error: Some(e.to_string()), severity_hint: Severity::Info, timestamp, headers: BTreeMap::new(),
-        }
+            id,
+            url,
+            status: None,
+            title: None,
+            content_length: None,
+            content_type: None,
+            final_url: None,
+            error: Some(e.to_string()),
+            severity_hint: Severity::Info,
+            timestamp,
+            headers: BTreeMap::new(),
+        },
     }
 }
 
@@ -138,16 +188,26 @@ fn extract_title(body: &str) -> Option<String> {
     let start = lower.find("<title>")? + 7;
     let end = lower[start..].find("</title>")? + start;
     let t = body[start..end].trim();
-    if t.is_empty() { None } else { Some(t.chars().take(120).collect()) }
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.chars().take(120).collect())
+    }
 }
 
 pub fn build_fuzz_urls(base: &str, word: &str) -> Result<Vec<String>> {
     let mut u = Url::parse(base)?;
     let base_path = u.path().trim_end_matches('/').to_string();
     let w = word.trim().trim_start_matches('/');
-    if w.is_empty() { return Ok(vec![]); }
+    if w.is_empty() {
+        return Ok(vec![]);
+    }
     let mut out = Vec::new();
-    u.set_path(&format!("{}/{}", if base_path.is_empty() { "" } else { &base_path }, w));
+    u.set_path(&format!(
+        "{}/{}",
+        if base_path.is_empty() { "" } else { &base_path },
+        w
+    ));
     out.push(u.to_string());
     let mut uq = Url::parse(base)?;
     uq.query_pairs_mut().append_pair(w, "FUZZ");
@@ -217,7 +277,10 @@ pub struct ScoredResult {
 /// Run the full smart-triage pipeline over probe results: dedup, cluster, and
 /// score each result against an optional baseline. Results are sorted by
 /// descending novelty so the most interesting responses surface first.
-pub fn enrich_results(results: &[HttpProbeResult], baseline: Option<&fingerprint::Baseline>) -> EnrichedResults {
+pub fn enrich_results(
+    results: &[HttpProbeResult],
+    baseline: Option<&fingerprint::Baseline>,
+) -> EnrichedResults {
     let unique = fingerprint::dedup(results);
     let clusters = fingerprint::cluster(results, 3);
     let default_baseline = fingerprint::Baseline::default();
@@ -238,8 +301,17 @@ pub fn enrich_results(results: &[HttpProbeResult], baseline: Option<&fingerprint
             }
         })
         .collect();
-    scored.sort_by(|a, b| b.novelty.partial_cmp(&a.novelty).unwrap_or(std::cmp::Ordering::Equal));
-    EnrichedResults { total: results.len(), unique: unique.len(), clusters, scored }
+    scored.sort_by(|a, b| {
+        b.novelty
+            .partial_cmp(&a.novelty)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    EnrichedResults {
+        total: results.len(),
+        unique: unique.len(),
+        clusters,
+        scored,
+    }
 }
 
 #[cfg(test)]
@@ -248,7 +320,10 @@ mod tests {
 
     #[test]
     fn smart_fuzz_targets_scoped() {
-        let scope = ScopePolicy { allow: vec!["example.com".into()], deny: vec![] };
+        let scope = ScopePolicy {
+            allow: vec!["example.com".into()],
+            deny: vec![],
+        };
         let out = generate_smart_fuzz_targets(
             "https://example.com/app",
             &["admin".into()],
@@ -263,7 +338,10 @@ mod tests {
 
     #[test]
     fn extract_title_works() {
-        assert_eq!(extract_title("<html><title>Hi</title></html>").as_deref(), Some("Hi"));
+        assert_eq!(
+            extract_title("<html><title>Hi</title></html>").as_deref(),
+            Some("Hi")
+        );
     }
 
     #[test]
@@ -274,11 +352,17 @@ mod tests {
 
     #[test]
     fn generate_fuzz_targets_dedups() {
-        let out = generate_fuzz_targets("https://example.com", &["admin".into(), "admin".into(), "api".into()], 10).unwrap();
+        let out = generate_fuzz_targets(
+            "https://example.com",
+            &["admin".into(), "admin".into(), "api".into()],
+            10,
+        )
+        .unwrap();
         assert!(out.iter().any(|u| u.contains("/admin")));
         assert!(out.iter().any(|u| u.contains("/api")));
         let mut dedup = out.clone();
-        dedup.sort(); dedup.dedup();
+        dedup.sort();
+        dedup.dedup();
         assert_eq!(out.len(), dedup.len());
     }
 }

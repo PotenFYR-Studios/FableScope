@@ -25,12 +25,24 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 fn b64_encode(data: &[u8]) -> String {
     let mut out = String::new();
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(B64[((n >> 18) & 63) as usize] as char);
         out.push(B64[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { B64[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { B64[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            B64[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            B64[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -46,14 +58,19 @@ fn b64_decode(s: &str) -> Result<Vec<u8>, CodecError> {
             _ => None,
         }
     };
-    let cleaned: Vec<u8> = s.bytes().filter(|&b| b != b'\n' && b != b'\r' && b != b' ').collect();
+    let cleaned: Vec<u8> = s
+        .bytes()
+        .filter(|&b| b != b'\n' && b != b'\r' && b != b' ')
+        .collect();
     let trimmed: Vec<u8> = cleaned.iter().copied().filter(|&b| b != b'=').collect();
     let mut out = Vec::new();
     for chunk in trimmed.chunks(4) {
         let mut n = 0u32;
         let mut bits = 0;
         for &c in chunk {
-            let v = inv(c).ok_or_else(|| CodecError::Invalid("base64".into(), format!("bad char '{}'", c as char)))?;
+            let v = inv(c).ok_or_else(|| {
+                CodecError::Invalid("base64".into(), format!("bad char '{}'", c as char))
+            })?;
             n = (n << 6) | v;
             bits += 6;
         }
@@ -70,7 +87,9 @@ fn url_encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -85,7 +104,8 @@ fn url_decode(s: &str) -> Result<String, CodecError> {
         match bytes[i] {
             b'%' if i + 2 < bytes.len() => {
                 let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
-                let v = u8::from_str_radix(hex, 16).map_err(|_| CodecError::Invalid("url".into(), format!("bad %{hex}")))?;
+                let v = u8::from_str_radix(hex, 16)
+                    .map_err(|_| CodecError::Invalid("url".into(), format!("bad %{hex}")))?;
                 out.push(v);
                 i += 3;
             }
@@ -150,7 +170,8 @@ pub fn decode(codec: Codec, input: &str) -> Result<String, CodecError> {
     match codec {
         Codec::Base64 => {
             let bytes = b64_decode(input)?;
-            String::from_utf8(bytes).map_err(|e| CodecError::Invalid("base64".into(), e.to_string()))
+            String::from_utf8(bytes)
+                .map_err(|e| CodecError::Invalid("base64".into(), e.to_string()))
         }
         Codec::Hex => {
             let clean: String = input.chars().filter(|c| !c.is_whitespace()).collect();
@@ -162,7 +183,10 @@ pub fn decode(codec: Codec, input: &str) -> Result<String, CodecError> {
             let mut i = 0;
             while i < b.len() {
                 let pair = std::str::from_utf8(&b[i..i + 2]).unwrap_or("");
-                out.push(u8::from_str_radix(pair, 16).map_err(|_| CodecError::Invalid("hex".into(), format!("bad {pair}")))?);
+                out.push(
+                    u8::from_str_radix(pair, 16)
+                        .map_err(|_| CodecError::Invalid("hex".into(), format!("bad {pair}")))?,
+                );
                 i += 2;
             }
             String::from_utf8(out).map_err(|e| CodecError::Invalid("hex".into(), e.to_string()))
@@ -207,7 +231,10 @@ mod tests {
 
     #[test]
     fn rot13_is_involution() {
-        assert_eq!(decode(Codec::Rot13, &encode(Codec::Rot13, "Attack")).unwrap(), "Attack");
+        assert_eq!(
+            decode(Codec::Rot13, &encode(Codec::Rot13, "Attack")).unwrap(),
+            "Attack"
+        );
     }
 
     #[test]

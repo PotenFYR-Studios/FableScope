@@ -13,7 +13,9 @@ use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum AuditError {
-    #[error("authorization required: credential auditing must be explicitly authorized for this engagement")]
+    #[error(
+        "authorization required: credential auditing must be explicitly authorized for this engagement"
+    )]
     NotAuthorized,
     #[error("invalid job: {0}")]
     Invalid(String),
@@ -21,12 +23,105 @@ pub enum AuditError {
 
 pub type Result<T> = std::result::Result<T, AuditError>;
 
+/// Flags accepted in `CredentialAuditJob::extra_args`. Everything outside this
+/// allowlist is rejected before a command line is produced; rules (`-r`) are
+/// allowed because they are needed for authorized dictionary attacks.
+const SAFE_FLAGS: &[&str] = &[
+    "-r",
+    "--rules-file",
+    "--session",
+    "--status",
+    "--status-timer",
+    "--quiet",
+    "--runtime",
+    "--potfile-path",
+    "--outfile",
+    "--outfile-format",
+    "--hwmon-disable",
+    "--backend-ignore-cuda",
+    "--opencl-device-types",
+];
+const SAFE_INLINE_PREFIXES: &[&str] = &[
+    "--status-timer=",
+    "--runtime=",
+    "--session=",
+    "--potfile-path=",
+    "--outfile=",
+    "--outfile-format=",
+    "--opencl-device-types=",
+];
+const VALUE_FLAGS: &[&str] = &[
+    "-r",
+    "--rules-file",
+    "--session",
+    "--status-timer",
+    "--runtime",
+    "--potfile-path",
+    "--outfile",
+    "--outfile-format",
+    "--opencl-device-types",
+];
+const DENIED_FLAGS: &[&str] = &[
+    "--force",
+    "--potfile-disable",
+    "--remove",
+    "--remove-pot",
+    "--restore-disable",
+];
+
+/// Validate extra args with a conservative allowlist. Destructive flags are
+/// explicitly refused with a clear message; unknown flags and stray positional
+/// arguments are refused as well so a caller cannot inject extra hash files or
+/// change the attack semantics.
+pub fn validate_extra_args(args: &[String]) -> Result<()> {
+    let mut needs_value = false;
+    for arg in args {
+        if needs_value {
+            if arg.starts_with('-') {
+                return Err(AuditError::Invalid(format!(
+                    "missing value for extra arg: {arg}"
+                )));
+            }
+            needs_value = false;
+            continue;
+        }
+        if arg.starts_with('-') {
+            let denied = DENIED_FLAGS
+                .iter()
+                .find(|f| arg == **f || arg.starts_with(&format!("{f}=")));
+            if let Some(flag) = denied {
+                return Err(AuditError::Invalid(format!(
+                    "extra arg not allowed: {flag}"
+                )));
+            }
+            if SAFE_FLAGS.contains(&arg.as_str()) {
+                needs_value = VALUE_FLAGS.contains(&arg.as_str());
+                continue;
+            }
+            if SAFE_INLINE_PREFIXES.iter().any(|p| arg.starts_with(p)) {
+                continue;
+            }
+            return Err(AuditError::Invalid(format!("extra arg not allowed: {arg}")));
+        }
+        return Err(AuditError::Invalid(format!(
+            "unexpected positional extra arg: {arg}"
+        )));
+    }
+    if needs_value {
+        return Err(AuditError::Invalid("extra arg is missing its value".into()));
+    }
+    Ok(())
+}
+
 /// Supported attack strategies, mapped to Hashcat `-a` modes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttackMode {
     /// Wordlist / dictionary (optionally with rules).
-    Dictionary { wordlist: PathBuf, rules: Option<PathBuf> },
+    Dictionary {
+        wordlist: PathBuf,
+        rules: Option<PathBuf>,
+    },
     /// Mask / brute-force.
     Mask { mask: String },
     /// Hybrid wordlist + mask.
@@ -85,11 +180,15 @@ impl CredentialAuditJob {
 }
 
 /// Build a Hashcat argument vector for an authorized job.
-pub fn build_hashcat_args(job: &CredentialAuditJob, sample_hash: Option<&str>) -> Result<Vec<String>> {
+pub fn build_hashcat_args(
+    job: &CredentialAuditJob,
+    sample_hash: Option<&str>,
+) -> Result<Vec<String>> {
     job.ensure_ok()?;
-    let mode = job
-        .resolve_mode(sample_hash)
-        .ok_or_else(|| AuditError::Invalid("could not resolve hashcat mode; set hashcat_mode explicitly".into()))?;
+    validate_extra_args(&job.extra_args)?;
+    let mode = job.resolve_mode(sample_hash).ok_or_else(|| {
+        AuditError::Invalid("could not resolve hashcat mode; set hashcat_mode explicitly".into())
+    })?;
     let mut args = vec![
         "-m".into(),
         mode.to_string(),
@@ -126,12 +225,24 @@ pub fn build_hashcat_args(job: &CredentialAuditJob, sample_hash: Option<&str>) -
 }
 
 /// Build a John the Ripper argument vector for an authorized job.
-pub fn build_john_args(job: &CredentialAuditJob, john_format: Option<&str>, sample_hash: Option<&str>) -> Result<Vec<String>> {
+pub fn build_john_args(
+    job: &CredentialAuditJob,
+    john_format: Option<&str>,
+    sample_hash: Option<&str>,
+) -> Result<Vec<String>> {
     job.ensure_ok()?;
+    validate_extra_args(&job.extra_args)?;
+    if matches!(job.attack, AttackMode::Combinator { .. }) {
+        return Err(AuditError::Invalid(
+            "John the Ripper has no native combinator mode; precompute a combined wordlist and use AttackMode::Dictionary".into(),
+        ));
+    }
     let mut args: Vec<String> = Vec::new();
-    let fmt = john_format
-        .map(String::from)
-        .or_else(|| sample_hash.and_then(hashid::best).and_then(|c| c.john_format));
+    let fmt = john_format.map(String::from).or_else(|| {
+        sample_hash
+            .and_then(hashid::best)
+            .and_then(|c| c.john_format)
+    });
     if let Some(f) = fmt {
         args.push(format!("--format={f}"));
     }
@@ -147,9 +258,11 @@ pub fn build_john_args(job: &CredentialAuditJob, john_format: Option<&str>, samp
             args.push(format!("--wordlist={}", wordlist.to_string_lossy()));
             args.push(format!("--mask={mask}"));
         }
-        AttackMode::Combinator { left, .. } => {
-            // John has no native combinator; fall back to the first list.
-            args.push(format!("--wordlist={}", left.to_string_lossy()));
+        AttackMode::Combinator { .. } => {
+            // Explicitly rejected above rather than silently using one list.
+            return Err(AuditError::Invalid(
+                "unsupported combinator mode for John".into(),
+            ));
         }
     }
     if let Some(pot) = &job.potfile {
@@ -218,7 +331,10 @@ mod tests {
         CredentialAuditJob {
             hash_file: PathBuf::from("hashes.txt"),
             hashcat_mode: Some(1000),
-            attack: AttackMode::Dictionary { wordlist: PathBuf::from("rockyou.txt"), rules: Some(PathBuf::from("best64.rule")) },
+            attack: AttackMode::Dictionary {
+                wordlist: PathBuf::from("rockyou.txt"),
+                rules: Some(PathBuf::from("best64.rule")),
+            },
             potfile: Some(PathBuf::from("out.pot")),
             authorized,
             extra_args: vec![],
@@ -227,8 +343,14 @@ mod tests {
 
     #[test]
     fn unauthorized_is_refused() {
-        assert_eq!(build_hashcat_args(&job(false), None), Err(AuditError::NotAuthorized));
-        assert_eq!(build_john_args(&job(false), None, None), Err(AuditError::NotAuthorized));
+        assert_eq!(
+            build_hashcat_args(&job(false), None),
+            Err(AuditError::NotAuthorized)
+        );
+        assert_eq!(
+            build_john_args(&job(false), None, None),
+            Err(AuditError::NotAuthorized)
+        );
     }
 
     #[test]
@@ -244,7 +366,11 @@ mod tests {
     fn mode_inferred_from_sample_hash() {
         let mut j = job(true);
         j.hashcat_mode = None;
-        let args = build_hashcat_args(&j, Some("5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8")).unwrap();
+        let args = build_hashcat_args(
+            &j,
+            Some("5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"),
+        )
+        .unwrap();
         // SHA-256 => mode 1400.
         assert!(args.windows(2).any(|w| w == ["-m", "1400"]));
     }
@@ -271,5 +397,63 @@ mod tests {
         assert_eq!(creds.len(), 1);
         assert_eq!(creds[0].username.as_deref(), Some("admin"));
         assert_eq!(creds[0].plaintext, "Password1");
+    }
+
+    #[test]
+    fn destructive_extra_args_are_refused() {
+        for flag in ["--force", "--potfile-disable", "--remove", "--force=true"] {
+            let mut j = job(true);
+            j.extra_args = vec![flag.into()];
+            let err = build_hashcat_args(&j, None).unwrap_err();
+            assert!(matches!(err, AuditError::Invalid(_)));
+            assert!(err.to_string().contains("not allowed"), "{err}");
+        }
+    }
+
+    #[test]
+    fn safe_extra_args_are_allowed_including_rules() {
+        let mut j = job(true);
+        j.extra_args = vec![
+            "-r".into(),
+            "extra.rule".into(),
+            "--session".into(),
+            "engagement-1".into(),
+            "--runtime=60".into(),
+            "--status-timer=5".into(),
+        ];
+        let args = build_hashcat_args(&j, None).unwrap();
+        assert!(args.windows(2).any(|w| w == ["-r", "extra.rule"]));
+        assert!(args.contains(&"--session".to_string()));
+        assert!(args.contains(&"--runtime=60".to_string()));
+        let john = build_john_args(&j, Some("NT"), None).unwrap();
+        assert!(john.contains(&"-r".to_string()));
+    }
+
+    #[test]
+    fn unexpected_positional_or_missing_value_is_refused() {
+        assert!(matches!(
+            validate_extra_args(&["hashes.txt".into()]),
+            Err(AuditError::Invalid(_))
+        ));
+        assert!(matches!(
+            validate_extra_args(&["--session".into(), "--quiet".into()]),
+            Err(AuditError::Invalid(_))
+        ));
+        assert!(validate_extra_args(&["--quiet".into(), "--status".into()]).is_ok());
+    }
+
+    #[test]
+    fn john_combinator_is_rejected_with_guidance() {
+        let mut j = job(true);
+        j.attack = AttackMode::Combinator {
+            left: PathBuf::from("left.txt"),
+            right: PathBuf::from("right.txt"),
+        };
+        let err = build_john_args(&j, None, None).unwrap_err();
+        assert!(err.to_string().contains("no native combinator"));
+        // Hashcat still supports both wordlists.
+        let args = build_hashcat_args(&j, None).unwrap();
+        assert!(args.contains(&"left.txt".to_string()));
+        assert!(args.contains(&"right.txt".to_string()));
     }
 }

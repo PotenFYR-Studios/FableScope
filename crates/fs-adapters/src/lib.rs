@@ -59,7 +59,9 @@ pub fn parse_nuclei_jsonl(text: &str) -> Vec<NormalizedFinding> {
         if line.is_empty() {
             continue;
         }
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
         let info = v.get("info");
         let title = info
             .and_then(|i| i.get("name"))
@@ -78,7 +80,10 @@ pub fn parse_nuclei_jsonl(text: &str) -> Vec<NormalizedFinding> {
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string();
-        let reference = v.get("template-id").and_then(|x| x.as_str()).map(String::from);
+        let reference = v
+            .get("template-id")
+            .and_then(|x| x.as_str())
+            .map(String::from);
         out.push(NormalizedFinding {
             source_tool: "nuclei".into(),
             title,
@@ -116,7 +121,9 @@ pub fn parse_nmap_grepable(text: &str) -> Vec<NormalizedFinding> {
             let service = fields.get(4).copied().unwrap_or("");
             out.push(NormalizedFinding {
                 source_tool: "nmap".into(),
-                title: format!("Open port {port}/{proto} {service}").trim().to_string(),
+                title: format!("Open port {port}/{proto} {service}")
+                    .trim()
+                    .to_string(),
                 severity: "info".into(),
                 target: format!("{host}:{port}"),
                 reference: Some(format!("{port}/{proto}")),
@@ -138,17 +145,29 @@ pub struct JsonMapping {
 
 impl Default for JsonMapping {
     fn default() -> Self {
-        Self { title: "title".into(), severity: "severity".into(), target: "target".into(), reference: None }
+        Self {
+            title: "title".into(),
+            severity: "severity".into(),
+            target: "target".into(),
+            reference: None,
+        }
     }
 }
 
 /// Parse a generic JSON array of findings using a field mapping.
 pub fn parse_generic_json(text: &str, tool: &str, mapping: &JsonMapping) -> Vec<NormalizedFinding> {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return vec![] };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
+        return vec![];
+    };
     let arr = v.as_array().cloned().unwrap_or_default();
     arr.into_iter()
         .map(|item| {
-            let get = |k: &str| item.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let get = |k: &str| {
+                item.get(k)
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string()
+            };
             NormalizedFinding {
                 source_tool: tool.to_string(),
                 title: {
@@ -157,7 +176,11 @@ pub fn parse_generic_json(text: &str, tool: &str, mapping: &JsonMapping) -> Vec<
                 },
                 severity: norm_severity(&get(&mapping.severity)),
                 target: get(&mapping.target),
-                reference: mapping.reference.as_ref().map(|r| get(r)).filter(|s| !s.is_empty()),
+                reference: mapping
+                    .reference
+                    .as_ref()
+                    .map(|r| get(r))
+                    .filter(|s| !s.is_empty()),
                 raw: Some(item.to_string()),
             }
         })
@@ -169,18 +192,50 @@ pub fn parse_with(manifest: &AdapterManifest, text: &str) -> Vec<NormalizedFindi
     match manifest.parser {
         ParserKind::NucleiJsonl => parse_nuclei_jsonl(text),
         ParserKind::NmapGrepable => parse_nmap_grepable(text),
-        ParserKind::GenericJsonArray => parse_generic_json(text, &manifest.tool, &JsonMapping::default()),
+        ParserKind::GenericJsonArray => {
+            parse_generic_json(text, &manifest.tool, &JsonMapping::default())
+        }
     }
 }
 
 /// Built-in import adapters for common tools across gated modules.
 pub fn builtin_adapters() -> Vec<AdapterManifest> {
     vec![
-        AdapterManifest { id: "import.nuclei".into(), tool: "nuclei".into(), module: "web".into(), parser: ParserKind::NucleiJsonl, description: "Import Nuclei JSONL scan results".into() },
-        AdapterManifest { id: "import.nmap".into(), tool: "nmap".into(), module: "network".into(), parser: ParserKind::NmapGrepable, description: "Import Nmap greppable (-oG) port/service results".into() },
-        AdapterManifest { id: "import.prowler".into(), tool: "prowler".into(), module: "cloud".into(), parser: ParserKind::GenericJsonArray, description: "Import Prowler JSON cloud posture findings".into() },
-        AdapterManifest { id: "import.mobsf".into(), tool: "mobsf".into(), module: "mobile".into(), parser: ParserKind::GenericJsonArray, description: "Import MobSF JSON findings".into() },
-        AdapterManifest { id: "import.amass".into(), tool: "amass".into(), module: "recon".into(), parser: ParserKind::GenericJsonArray, description: "Import amass JSON subdomain results".into() },
+        AdapterManifest {
+            id: "import.nuclei".into(),
+            tool: "nuclei".into(),
+            module: "web".into(),
+            parser: ParserKind::NucleiJsonl,
+            description: "Import Nuclei JSONL scan results".into(),
+        },
+        AdapterManifest {
+            id: "import.nmap".into(),
+            tool: "nmap".into(),
+            module: "network".into(),
+            parser: ParserKind::NmapGrepable,
+            description: "Import Nmap greppable (-oG) port/service results".into(),
+        },
+        AdapterManifest {
+            id: "import.prowler".into(),
+            tool: "prowler".into(),
+            module: "cloud".into(),
+            parser: ParserKind::GenericJsonArray,
+            description: "Import Prowler JSON cloud posture findings".into(),
+        },
+        AdapterManifest {
+            id: "import.mobsf".into(),
+            tool: "mobsf".into(),
+            module: "mobile".into(),
+            parser: ParserKind::GenericJsonArray,
+            description: "Import MobSF JSON findings".into(),
+        },
+        AdapterManifest {
+            id: "import.amass".into(),
+            tool: "amass".into(),
+            module: "recon".into(),
+            parser: ParserKind::GenericJsonArray,
+            description: "Import amass JSON subdomain results".into(),
+        },
     ]
 }
 
@@ -208,7 +263,11 @@ impl AdapterRegistry {
         self.manifests.values().cloned().collect()
     }
     pub fn by_module(&self, module: &str) -> Vec<AdapterManifest> {
-        self.manifests.values().filter(|m| m.module == module).cloned().collect()
+        self.manifests
+            .values()
+            .filter(|m| m.module == module)
+            .cloned()
+            .collect()
     }
 }
 
@@ -232,7 +291,10 @@ mod tests {
         let text = "Host: 10.0.0.5 ()\tPorts: 22/open/tcp//ssh///, 443/open/tcp//https///\tIgnored State: closed (998)";
         let f = parse_nmap_grepable(text);
         assert_eq!(f.len(), 2);
-        assert!(f.iter().any(|x| x.target == "10.0.0.5:22" && x.title.contains("ssh")));
+        assert!(
+            f.iter()
+                .any(|x| x.target == "10.0.0.5:22" && x.title.contains("ssh"))
+        );
         assert!(f.iter().any(|x| x.reference.as_deref() == Some("443/tcp")));
     }
 
@@ -250,7 +312,10 @@ mod tests {
         let reg = AdapterRegistry::with_builtins();
         let m = reg.get("import.nuclei").unwrap().clone();
         assert_eq!(m.module, "web");
-        let f = parse_with(&m, "{\"info\":{\"name\":\"X\",\"severity\":\"low\"},\"host\":\"h\"}");
+        let f = parse_with(
+            &m,
+            "{\"info\":{\"name\":\"X\",\"severity\":\"low\"},\"host\":\"h\"}",
+        );
         assert_eq!(f.len(), 1);
         assert!(!reg.by_module("cloud").is_empty());
     }

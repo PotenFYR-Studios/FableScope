@@ -1,8 +1,8 @@
 # FableScope
 
-FableScope is a **Rust-first, Tauri v2 desktop pentest platform** designed for authorized security testing across web, API, Active Directory, WiFi, mobile-assisted, red team, and enterprise environments. The project is being built in phases, with **Phase 1 focused on smart recon and fuzzing**.
+FableScope is a **Rust-first, Tauri v2 desktop pentest platform** designed for authorized security testing across web, API, network, Active Directory, WiFi, mobile-assisted, red team, and enterprise environments. It is built in phases; the current service layer spans P0–P4, with live external execution deliberately adapter-gated.
 
-> **Status:** Active greenfield implementation. **Phase 0 (foundation) and Phase 1 (smart recon & fuzzing) are implemented** as a working Rust/Tauri desktop app with SQLite persistence, a module registry/dashboard, checklist/tool-run engine, reporting (JSON/MD/HTML/CSV/SARIF + CVSS v3.1), and an AI provider abstraction. Phase 1 adds: a mutator-driven fuzz engine, subdomain recon + asset graph, cloud-exposure recon, SimHash dedup/clustering with baseline/novelty triage, result filtering/grouping, a versioned wordlist registry (pin/rollback/integrity), and an offline algorithmic password generator — all covered by workspace unit tests. **Phase 2 is largely complete and Phase 3 is underway**: hash identification (Hashcat-mode/John-format aware), encoders/decoders, authorization-gated Hashcat/John credential-audit command building + output parsing, an enterprise HTML report template, a native scope-guarded web crawler, WSTG-mapped header/CORS/cookie analyzers, OpenAPI/Swagger/GraphQL spec import, a no-VPS OOB validation engine (`fs-oob`), offline AD artifact analysis + BloodHound import (`fs-ad`), WiFi capability/capture/audit-planning (`fs-wifi`), red-team ATT&CK emulation planning (`fs-redteam`), mobile AndroidManifest MASVS analysis (`fs-mobile`), an external-tool import/normalization framework (`fs-adapters`), and a headless `fablescope` CLI (`fs-cli`) are all implemented and tested (120 workspace unit tests). Live radio capture, password cracking, C2/red-team execution, and browser-driven testing remain gated by design — the modules provide their offline analysis, import, and planning surfaces, not autonomous offensive execution. The README distinguishes **implemented** vs **planned/adapter-dependent** modules; external/hardware/cloud/AD/WiFi/mobile/red-team *execution* capabilities (P2–P4) remain gated adapter/planned surfaces, not claimed as fully autonomous offensive coverage. Credential auditing never runs without an explicit per-engagement authorization flag.
+> **Status:** Active implementation with all major service-layer gaps closed in tested increments. The Rust workspace and Tauri v2 shell build, and the full workspace test suite (including desktop host tests) is green. Live desktop probes/scans/checks and CLI connect scans are fail-closed on persisted project authorization; desktop tool runs require an explicit operator authorization and manifest-derived risk tier. Implemented surfaces include SQLite persistence/migrations, scoped RBAC/authorization/retest records, a typed event bus with job lifecycle/cancellation, a fail-closed AI runtime (local by default, redaction + audit + scoped agents), OWASP checklist templates/gating/execution exports, enterprise reporting (CVSS v3.1/v4.0, JSON/MD/HTML/CSV/SARIF/JSONL/PDF/DOCX/XLSX, evidence bundles), portable tool safety gates, smart wordlist packs with provenance/update decisions, native scope-checked connect scans and scanner imports, offline browser flow planning, a local authenticated management API, webhook/tracker dry-runs, SIEM/import helpers, update staging with rollback, and a headless `fablescope` CLI. **This is not a claim of full production or operational completeness:** live cloud/AD collection, radio capture, password cracking, C2/red-team execution, browser driving, distributed execution, and plugin runtime execution remain intentionally gated behind adapters, hardware, authorization, or explicit operator configuration. Desktop commands and CLI expose the safe/offline surfaces; external execution is adapter-dependent and never implied by the tests.
 
 ---
 
@@ -29,7 +29,7 @@ FableScope is a **Rust-first, Tauri v2 desktop pentest platform** designed for a
 - [Statistics, Logging, Monitoring & API](#statistics-logging-monitoring--api)
 - [Settings, Customization & UI](#settings-customization--ui)
 - [UX, Defaults & Background Automation](#ux-defaults--background-automation)
-- [Planned Usage](#planned-usage)
+- [Usage](#usage)
 - [Security, Legal & Safety](#security-legal--safety)
 - [Development Plan](#development-plan)
 - [Contributing](#contributing)
@@ -69,24 +69,24 @@ FableScope aims to be a high-performance, highly customizable security testing p
 
 ### Module Overview
 
-| Module | Submodules | Planned Capabilities | Status |
+| Module | Submodules | Capabilities | Status |
 |---|---|---|---|
-| **Dashboard** | Overview, Jobs, Alerts, Trends | Global stats, active jobs, health, recent findings, wordlist/DB/AI status | Scaffolded |
-| **Recon** | Subdomains, Params, Discovery, Fuzzing, Assets | Subdomain/DNS recon, param discovery, URL/JS mining, fuzzing, asset graph, dedup, grouping, triage | Implemented (P1: mutators, subdomain+asset graph, cloud, SimHash dedup/cluster, baseline/novelty, filter/group) |
-| **Web** | Crawl, JS, Forms, Vuln Checks | Crawling, JS endpoint extraction, form/auth mapping, web checks, replay | Scaffolded (checklist/tool runs) |
-| **API** | REST, GraphQL, OpenAPI, Replay | Spec import, schema-aware fuzzing, auth, replay, response diffing, object/auth testing | Scaffolded (template) |
-| **Cloud** | Exposure, IAM, Storage, Config, K8s | Cloud asset discovery, storage/bucket exposure checks, IAM/config posture, Kubernetes/CDN/origin exposure, authorized misconfig validation | Planned (adapter) |
+| **Dashboard** | Overview, Jobs, Alerts, Trends | Global stats, active jobs, health, recent findings, wordlist/DB/AI status | Implemented locally (stats, jobs, persisted events, bus metrics, realtime push stream) |
+| **Recon** | Subdomains, Params, Discovery, Fuzzing, Assets | Subdomain/DNS recon, param discovery, URL/JS mining, fuzzing, asset graph, dedup, grouping, triage | Implemented (P1: mutators, subdomain+asset graph, cloud, SimHash dedup/cluster, baseline/novelty, filter/group; native scoped connect scan in `fs-net`) |
+| **Web** | Crawl, JS, Forms, Vuln Checks | Crawling, JS endpoint extraction, form/auth mapping, web checks, replay | Implemented offline (crawler, header/CORS/cookie analyzers, spec import) + browser flow planning (`fs-browser`); live browser replay gated |
+| **API** | REST, GraphQL, OpenAPI, Replay | Spec import, schema-aware fuzzing, auth, replay, response diffing, object/auth testing | Implemented offline (OpenAPI/GraphQL import, local authenticated management API/router); active replay/testing gated |
+| **Cloud** | Exposure, IAM, Storage, Config, K8s | Cloud asset discovery, storage/bucket exposure checks, IAM/config posture, Kubernetes/CDN/origin exposure, authorized misconfig validation | Adapter + offline candidates (`fs-recon::cloud`); live provider calls/validation gated |
 | **AD** | Enum, Hash Audit, Kerberos, NTLM/Auth, Tooling | Authorized AD recon, hash identification/audit, Kerberos/NTLM artifact workflows, tool adapters | Adapter + offline analysis (`fs-ad`: NTDS/NetNTLM/Kerberos parsing, BloodHound import, risk scoring; collection/cracking gated) |
 | **WiFi** | Recon, Capture, Audit/Crack, Posture | Authorized wireless recon, capture management, handshake/PMKID audit workflows, reporting | Adapter + offline analysis (`fs-wifi`: capability matrix, hc22000 PMKID/EAPOL parsing, gated audit planning; radio capture/cracking gated) |
 | **Red Team** | External, Internal, Emulation, C2/Infra, Reporting | Authorized external/internal red team workflows, adversary emulation planning, tooling orchestration, evidence capture | Adapter + offline planning (`fs-redteam`: ATT&CK catalog, emulation plan builder, evidence→technique mapping; execution/C2 gated) |
 | **Mobile** | Android, iOS, Import/Reports | External tool integration for mobile pentest workflows, artifact import, normalized findings | Adapter + offline static analysis (`fs-mobile`: AndroidManifest MASVS checks) + MobSF import |
-| **Network/Infra** | Discovery, Services, Import | Host/service discovery ingestion, correlation, scope-aware promotion to targets | Implemented (import) (`fs-adapters` Nmap greppable parser → normalized services/findings) |
-| **Tools** | Password Gen, Encoders, Hash ID, Wordlists | Password generator, encoders/decoders, hash identifier, payload/rule utilities, CVSS calculator | Implemented (algorithmic password gen + CSPRNG/passphrase/mangle/entropy, portable tool mgr, CVSS) |
-| **Wordlists** | Sources, Packs, Updates, Versions | SecLists/public/custom wordlists, auto-update, version pinning, rollback, smart packs | Implemented (registry with immutable versions, pin/rollback, integrity, diff; built-in packs + DB packs) |
-| **AI Agents** | Project Agent, Module Agents, Providers, Audit | Scoped project/module AI agents, prompt engineering, memory, provider routing, local-only mode, audit trail | Scaffolded (deterministic/no-egress) |
-| **Integrations** | Tool Manager, Webhooks, Trackers, Imports | Install/check/connect/validate/run external tools, webhooks, issue trackers, imports/exports | Implemented (portable tool manager + `fs-adapters` import framework: Nuclei/Nmap/Prowler/MobSF/amass normalized-finding parsers) |
-| **Reports** | Templates, Findings, Evidence, CVSS, Export | Enterprise report templates, CVSS scoring, evidence management, multi-format export, retest tracking | Implemented (JSON/MD/HTML/CSV/SARIF + enterprise HTML exec-summary template, CVSS v3.1, severity/coverage KPIs) |
-| **Settings** | Profiles, DB, Security, UI, Keys | Project/workspace settings, DB connections, secrets, themes, keybindings, policies | Scaffolded (config/scope) |
+| **Network/Infra** | Discovery, Services, Import | Host/service discovery ingestion, correlation, scope-aware promotion to targets | Implemented (`fs-net` scope-checked TCP connect scan + Nmap/Masscan/Naabu parsers → normalized records/findings) |
+| **Tools** | Password Gen, Encoders, Hash ID, Wordlists | Password generator, encoders/decoders, hash identifier, payload/rule utilities, CVSS calculator | Implemented (CSPRNG/passphrase/mangle/entropy, portable tool mgr with env sanitization/risk gates/audit, CVSS v3.1/v4.0) |
+| **Wordlists** | Sources, Packs, Updates, Versions | SecLists/public/custom wordlists, auto-update, version pinning, rollback, smart packs | Implemented (immutable versions, pin/rollback, integrity, diff, smart packs with provenance, update decisions) |
+| **AI Agents** | Project Agent, Module Agents, Providers, Audit | Scoped project/module AI agents, prompt engineering, memory, provider routing, local-only mode, audit trail | Implemented runtime (local/deterministic default, redaction, budgets, routing/fallback, schema validation, audit); remote egress opt-in |
+| **Integrations** | Tool Manager, Webhooks, Trackers, Imports | Install/check/connect/validate/run external tools, webhooks, issue trackers, imports/exports | Implemented offline (signed webhook dry-runs, Jira/GitHub/GitLab/Slack previews, SIEM export, finding import; delivery/execution gated) |
+| **Reports** | Templates, Findings, Evidence, CVSS, Export | Enterprise report templates, CVSS scoring, evidence management, multi-format export, retest tracking | Implemented (JSON/MD/HTML/CSV/SARIF/JSONL/PDF/DOCX/XLSX, evidence bundles, enterprise context, CVSS v3.1/v4.0, retest records) |
+| **Settings** | Profiles, DB, Security, UI, Keys | Project/workspace settings, DB connections, secrets, themes, keybindings, policies | Implemented locally (profiles with inheritance, redacting bundles, scope/RBAC policy, encrypted secret store, DB backup/maintenance; UI theming/keybinds still planned) |
 
 ---
 
@@ -106,7 +106,7 @@ FableScope aims to be a high-performance, highly customizable security testing p
 | **Automation** | Job/event bus, background workers, audited external adapters |
 | **CLI/API** | Headless CLI and local authenticated management API sharing the same service layer |
 
-### Planned Workspace Layout
+### Workspace Layout
 
 ```text
 FableScope/
@@ -131,7 +131,12 @@ FableScope/
     fs-redteam/                      # red team planning, emulation workflows, evidence mapping
     fs-reporting/                    # report templates, CVSS, evidence, exports, retest tracking
     fs-adapters/                     # external tool manifests, installers, runners, parsers
-    fs-integrations/                 # exports/imports/webhooks/trackers
+    fs-integrations/                 # exports/imports/webhooks/trackers/delivery review
+    fs-secrets/                      # encrypted secret store with redaction and audit
+    fs-plugins/                      # signed manifests, capability negotiation, load plans
+    fs-distributed/                  # offline worker protocol and in-memory broker
+    fs-hardening/                    # seeded fuzz corpora, installer checks, scope bench
+    fs-db/                           # gated Postgres/MySQL planning and schema SQL
     fs-api/                          # local management API
     fs-cli/                          # headless CLI
   docs/
@@ -162,32 +167,35 @@ Target/Asset
 
 | Phase | Name | Primary Goal | Key Deliverables | Status |
 |---|---|---|---|---|
-| **P0** | Foundation | Build the runnable platform skeleton | Tauri v2 app, Rust workspace, config, SQLite, jobs/events/audit, logging, module registry, settings UI | Implemented (realtime push pending) |
-| **P1** | Recon & Fuzzing | Deliver smart recon/fuzzing MVP | URL/param/header/body fuzzing, baselines, dedup, filters/grouping, realtime results, wordlists, AI hooks | Implemented (MVP) |
-| **P2** | Web/API, Reporting & Credential Audit | Expand core testing and reporting | crawler/API discovery, OpenAPI/GraphQL, reporting engine, CVSS calculator, password generator, hash ID, Hashcat/John adapters | In progress (reporting/CVSS, hash ID, encoders, Hashcat/John adapters done; native crawler + OpenAPI/GraphQL import pending) |
-| **P3** | Browser, AD, WiFi, Red Team | Add advanced interactive and specialized modules | browser recorder/replay, AD enum/Kerberos/NTLM adapters, WiFi recon/capture/audit, red team external/internal workflows | Planned |
-| **P4** | Enterprise & Red Team Platform | Scale to full enterprise use | RBAC-ready model, distributed jobs, advanced reporting, cloud/network/OSINT, plugin SDK, SIEM/integrations, retest/compliance workflows | Planned |
+| **P0** | Foundation | Build the runnable platform skeleton | Tauri v2 app, Rust workspace, config, SQLite, jobs/events/audit, bus, module registry, settings | Implemented (bus events pushed to UI plus command polling) |
+| **P1** | Recon & Fuzzing | Deliver smart recon/fuzzing MVP | URL/param/header/body fuzzing, baselines, dedup, filters/grouping, wordlists, AI hooks, native scoped network discovery | Implemented (MVP) |
+| **P2** | Web/API, Reporting & Credential Audit | Expand core testing and reporting | crawler/API discovery, OpenAPI/GraphQL, reporting engine, CVSS, checklist gating, password/hash tooling | Implemented offline (live tool execution remains authorization-gated) |
+| **P3** | Browser, AD, WiFi, Red Team | Add advanced interactive and specialized modules | browser flow planning, AD/WiFi/mobile artifact analysis, ATT&CK emulation planning, scanner imports | Offline/planning implemented (browser driving, radio capture, cracking, C2 remain gated) |
+| **P4** | Enterprise & Red Team Platform | Scale to full enterprise use | RBAC/authz, local API, advanced reporting, network/OSINT, plugin registry, SIEM/webhook/tracker helpers, retest workflows | Local service layer implemented (distributed protocol and plugin manifests are offline/planning-only; live worker/plugin runtime gated) |
 
 ### Milestone Checklist
 
-- [x] P0: Cargo workspace + Tauri v2 desktop shell (initial)
-- [x] P0: Config/profiles schema + JSON import/export/validation (initial)
-- [x] P0: SQLite storage + migrations + audit log (initial)
-- [~] P0: Job/event bus + realtime UI channel (jobs/audit stored; realtime push stream still pending)
+- [x] P0: Cargo workspace + Tauri v2 desktop shell with registered command surface
+- [x] P0: Config/profiles schema + redacting JSON import/export/validation + profile inheritance
+- [x] P0: SQLite storage + migrations + audit log + events/authorizations/retests/artifacts/plugins + backup/maintenance/search
+- [x] P0: Typed event bus + job manager (`fs-bus`: bounded history, backpressure policies, sinks, cancellation, metrics; persisted via `SqliteEventSink`). UI receives realtime `fablescope://event` pushes and retains command polling
 - [x] P1: Fuzz engine + mutators + payload sources (`fs-recon::mutators`: wordlist/numeric/boundary/boolean/type-juggle/case/encoding/path-traversal/affix families with dedup + provenance; `generate_smart_fuzz_targets` + `smart_fuzz` command)
 - [x] P1: Subdomain/DNS/URL/param recon + asset graph (`fs-recon::subdomain`: brute + permutation candidate generation, scope guard, `AssetGraph`; `subdomain_scan` command resolves via scoped probe)
 - [x] P1: Cloud exposure recon (storage/CDN/origin/mapping) with scope guard (`fs-recon::cloud`: S3/GCS/Azure/Spaces read-only candidates + exposure indicators; `cloud_scan` command promotes high-signal findings)
 - [x] P1: Baseline/dedup/clustering/filter/grouping (`fs-recon::fingerprint` SimHash dedup + clustering + soft-404 baseline/novelty scoring; `fs-recon::filter` predicates + grouping; `triage_recon`/`query_recon` commands)
-- [x] P1: Wordlist registry + SecLists integration + version pinning (`fs-wordlists::registry`: content-addressed immutable versions, pin/rollback, integrity verify, diff, built-in SecLists/Assetnote/PayloadsAllTheThings/FuzzDB sources)
-- [x] P1: AI provider abstraction/config profiles (schema present; runtime routing pending)
+- [x] P1: Wordlist registry + smart packs + update decisions (`fs-wordlists`: immutable versions, pin/rollback, integrity, diff, provenance, hit-rate feedback, conditional update checks)
+- [x] P1: AI runtime (`fs-ai`: local-only default, redaction, scoped agents, provider routing/fallback, budgets, schema validation, audit; remote egress requires explicit host allow-list)
 - [x] P1: Password generator (algorithmic mode first) (`fs-tools::password`: CSPRNG policy generation, Diceware passphrases, mangling rules, entropy estimation, dedup; `generate_passwords`/`generate_passphrase`/`mangle_word` commands)
-- [~] P2: OWASP checklist engine + coverage matrix + evidence/validation model (templates, checklist status, evidence refs, run linkage, confirmed export started)
-- [x] P2: Reporting engine + CVSS calculator + enterprise templates (`fs-reporting`: CVSS v3.1 calculator, severity breakdown, checklist-coverage KPI, `render_enterprise_html` exec-summary report; `export_project_report format=enterprise`)
-- [x] P2: Hashcat/John adapters + hash audit workflows (`fs-tools::hashid` ranked identification w/ Hashcat mode + John format; `fs-tools::credential_audit` authorization-gated Hashcat/John command building + potfile/`--show` parsing; `fs-tools::codec` encoders; `build_credential_audit`/`identify_hash`/`codec_transform` commands, Hashcat/John registered in the gated tool manager)
+- [x] P2: OWASP checklist engine + coverage gating + execution exports (`fs-checklists`: WSTG/ASVS/API Top 10/MASVS/MASTG templates, N/A reasons, confidence gates, redacted JSON/JSONL detail; `checklist-gate` CLI command)
+- [x] P2: Reporting engine + CVSS calculator + enterprise templates (`fs-reporting`: CVSS v3.1/v4.0, severity/coverage KPIs, enterprise context, JSON/MD/HTML/CSV/SARIF/JSONL/PDF/DOCX/XLSX, evidence bundles)
+- [x] P2: Hashcat/John adapters + hash audit workflows (`fs-tools::hashid` ranked identification w/ Hashcat mode + John format; `fs-tools::credential_audit` authorization-gated Hashcat/John command building + potfile/`--show` parsing; `fs-tools::codec` encoders; risk gates, sanitized env, output caps, version drift, audit records)
 - [x] P2/P3: OOB validation engine, no-VPS (`fs-oob`: correlation-ID minting, safe SSRF/blind-RCE/XXE/blind-SQLi/DNS payload templates, provider-pluggable, deterministic callback matching; `oob_mint`/`oob_match` commands persist confirmed interactions as findings)
 - [x] P2: Web/API crawler + OpenAPI/GraphQL discovery + response diffing (`fs-recon::specimport` OpenAPI 3.x/Swagger 2.0 + GraphQL SDL import; `fs-recon::crawl` scope-guarded BFS crawler extracting links/forms/JS-endpoints/params; `fs-recon::webcheck` WSTG-mapped header/CORS/cookie analyzers + baseline response diffing; `crawl_site`/`web_analyze`/`import_api_spec` commands)
-- [~] P3: AD/WiFi/Red-Team/Mobile analysis + adapters (`fs-ad` AD artifact parsing + BloodHound import + risk scoring; `fs-wifi` capability matrix + hc22000 capture parsing + gated audit planning; `fs-redteam` ATT&CK catalog + emulation plan builder + evidence mapping; `fs-mobile` AndroidManifest MASVS analysis; `fs-adapters` Nuclei/Nmap/Prowler/MobSF/amass import parsers. Live radio capture / cracking / C2 / browser-driven execution remain gated by design)
-- [~] P4: Headless CLI + enterprise management (`fs-cli` `fablescope` binary over the offline service layer: hash-id/cvss/passwords/passphrase/mutate/subdomains/wordlist-sources/import-adapters/spec-import/ad-parse/import/modules; RBAC, distributed execution, plugin SDK, and SIEM integrations still planned)
+- [x] P3: Native network discovery (`fs-net`: scope-checked TCP connect scanning with cancellation/rate limits/jitter, minimal HEAD banner probe, Nmap/Masscan/Naabu parsers, finding promotion)
+- [x] P3: Browser automation models (`fs-browser`: operator-authored flows, redaction, scope validation, auth/session pause requests, detection rules, planning-only replay; no browser driver)
+- [x] P3: AD/WiFi/Red-Team/Mobile offline analysis + adapters (`fs-ad`, `fs-wifi`, `fs-redteam`, `fs-mobile`, `fs-adapters`). Live radio capture / cracking / C2 / browser-driven execution remain gated by design
+- [x] P4: Headless CLI + local management (`fs-cli` `fablescope` binary exposes recon/cvss/reporting/checklist/AI/browser/network/integration/secret/plugin/broker/hardening/DB commands; `fs-api` RBAC router + loopback listener; webhook/tracker/SIEM helpers; retest records). Distributed and plugin surfaces are offline protocol/planning only
+- [x] P4: Update engine + knowledge-pack safety (`fs-intel`: conditional checks, immutable hash staging, rollback, audit, prompt-injection/license scanning and approval gating)
 
 ---
 
@@ -197,7 +205,7 @@ Phase 1 is the first implementation target. It focuses on making recon/fuzzing *
 
 ### P1 Capabilities
 
-| Area | Planned Functionality |
+| Area | Functionality / Status |
 |---|---|
 | **Targets** | URLs, hosts, endpoints, parameterized templates, imported endpoint lists, scoped API targets, subdomains, cloud-mapped assets. |
 | **Subdomain & DNS recon** | Passive/active subdomain enumeration, DNS record mapping, wildcard detection, resolver consensus, vhost probing, takeover-candidate validation. |
@@ -214,7 +222,7 @@ Phase 1 is the first implementation target. It focuses on making recon/fuzzing *
 
 ### Filters & Grouping
 
-FableScope will support deep filtering and grouping to handle large enterprise scans.
+FableScope supports deep filtering and grouping to handle large enterprise scans.
 
 | Filter/Group Dimension | Examples |
 |---|---|
@@ -224,7 +232,9 @@ FableScope will support deep filtering and grouping to handle large enterprise s
 | **Triage** | Tag, confidence, severity, confirmed/false positive, AI label, notes present |
 | **Grouping** | Endpoint, parameter, status, cluster, host, technology, payload family, finding type, wordlist source |
 
-### Smart Scan Flow (Planned)
+### Smart Scan Flow
+
+Offline planning, triage, and export steps are implemented; live fuzzing and browser execution remain adapter-gated.
 
 1. Create/select project and scope policy.
 2. Add targets and choose fuzz profile (quick, balanced, deep, custom).
@@ -242,7 +252,7 @@ FableScope's recon engine is designed for **deep, smart, low-noise discovery** a
 
 ### Recon Coverage Map
 
-| Domain | Capability | Techniques / Sources (Planned) | Output |
+| Domain | Capability | Techniques / Sources | Output |
 |---|---|---|---|
 | **Subdomain Recon** | Passive + active subdomain discovery | CT logs, DNS records, search/index sources, zone/permutation, wordlists, vhost probing, certificate SANs, import from amass/subfinder | Validated subdomains, confidence, source, resolution history |
 | **DNS/Network Recon** | DNS and host mapping | A/AAAA/CNAME/MX/TXT/NS/SOA, reverse DNS, ASN/CIDR mapping, wildcard detection, takeover candidates, SPF/DMARC metadata | Asset graph, DNS inventory, takeover signals |
@@ -314,11 +324,11 @@ FableScope's recon engine is designed for **deep, smart, low-noise discovery** a
 - Cloud naming false positives, private storage, signed URLs, provider-specific error formats.
 - Strict scope allowlist, passive-first option, conservative defaults, audit logs, and redaction.
 
-`fs-wordlists` will manage public, private, generated, and custom wordlists with version control and provenance.
+`fs-wordlists` manages public, private, generated, and custom wordlists with version control and provenance.
 
 ### Wordlist Sources
 
-| Source | Planned Use | Notes |
+| Source | Use / Status | Notes |
 |---|---|---|
 | **SecLists** | Core discovery, fuzzing, usernames, passwords, payload patterns | Pinned versions, attribution, local cache, category tagging |
 | **Assetnote Wordlists** | Fresh subdomain/content discovery lists | Scheduled update checks, opt-in |
@@ -352,7 +362,7 @@ The smart pack builder will select or build wordlists based on:
 
 ## Password Generator & Credential Audit
 
-FableScope will include a global password/credential tooling module, reusable by Recon, AD, WiFi, red team, and reporting workflows.
+FableScope includes a global password/credential tooling module, reusable by Recon, AD, WiFi, red team, and reporting workflows.
 
 ### Password Generator Modes
 
@@ -512,7 +522,7 @@ FableScope's pentest modules will be driven by **explicit OWASP-aligned checklis
 
 > **Coverage policy:** A finding is not considered complete until the checklist item has a status, evidence, validation result, and report mapping. "Not applicable" is allowed only with a reason.
 
-### Checklist Sources (Planned)
+### Checklist Sources
 
 | Standard / Checklist | Scope | Use in FableScope |
 |---|---|---|
@@ -681,7 +691,7 @@ Every checklist item will map to:
 
 ## Active Directory Module
 
-The AD module is planned as an **authorized enterprise assessment** module. It combines native Rust orchestration, parsing, normalization, and reporting with audited external tool adapters.
+The AD module is designed as an **authorized enterprise assessment** module. It combines native Rust parsing, normalization, and reporting with audited external tool adapters; live collection and adapter runs are gated.
 
 ### AD Submodules
 
@@ -710,7 +720,7 @@ The AD module is planned as an **authorized enterprise assessment** module. It c
 
 ## WiFi Module
 
-The WiFi module is planned for **authorized wireless security assessments**. Wireless capabilities are hardware/OS/driver dependent; the UI will expose capability matrices and disable unsupported actions with clear reasons.
+The WiFi module targets **authorized wireless security assessments**. Wireless capabilities are hardware/OS/driver dependent; the UI exposes capability matrices and disables unsupported actions with clear reasons.
 
 ### WiFi Submodules
 
@@ -755,7 +765,7 @@ The Red Team module is planned for **authorized adversary emulation and red team
 | **Adversary Emulation** | ATT&CK technique mapping, emulation plans, test case status, evidence linkage, detection outcomes | Native |
 | **Operator Audit & Evidence** | Timestamped operator actions, screenshots/logs/artifacts, command provenance, redaction-aware export | Native |
 
-### Planned Red Team Tooling/Integrations (Authorized, Gated)
+### Red Team Tooling/Integrations (authorized, gated)
 
 | Category | Examples (planned adapters/imports) | Notes |
 |---|---|---|
@@ -776,7 +786,7 @@ The Red Team module is planned for **authorized adversary emulation and red team
 
 ## Network Scanning & Evidence
 
-FableScope will include a network scanning module that combines **native Rust scanning** (where safe and practical) with **best-in-class external adapters**. The goal is fast discovery, accurate service fingerprinting, and audit-ready evidence.
+FableScope includes a network scanning module that combines **native Rust scanning** (where safe and practical) with **best-in-class external adapters**. The goal is fast discovery, accurate service fingerprinting, and audit-ready evidence; live adapter runs remain gated.
 
 ### Scan Modes
 
@@ -814,18 +824,18 @@ FableScope will include a network scanning module that combines **native Rust sc
 
 ## Browser Automation
 
-Planned for Phase 3 as `fs-browser`, with architecture prepared earlier. It provides **browser automation for scripts, sessions, auth flows, and validation** while keeping actions auditable, authorized, and precise.
+`fs-browser` now provides the **offline planning and safety model** for browser workflows: operator-authored flows, redaction, scope checks, session/auth references, detection rules, and explicit pause requests. There is deliberately **no browser driver** in the crate; replay returns a plan and zero executed steps. Live CDP/WebDriver execution remains a gated adapter.
 
-| Feature | Planned Detail |
+| Feature | Current Detail |
 |---|---|
-| **Engine** | Rust-native CDP automation primary (e.g., chromiumoxide); optional WebDriver adapter (thirtyfour) and Playwright/Puppeteer adapter bridge where useful. |
-| **Recorder** | Record login/navigation steps, selectors, assertions, waits, uploads/downloads, and session artifacts. |
-| **Replay** | Parameterized replay with deterministic waits, traces, screenshots, DOM snapshots, HAR/network logs, and failure artifacts. |
-| **Session reuse** | Capture cookies/storage/tokens/headers as scoped auth profiles for recon/fuzz/web/API workflows; expiry and refresh-aware. |
-| **Script runner** | Run recorded flows, scripted actions, and custom automation steps with variable injection, secrets references, and scoped environment. |
+| **Engine** | `ReplayEngine` exposes Offline/Planned/Configured capability state only; no CDP/WebDriver/Playwright driver is linked. |
+| **Recorder** | `RecordedFlow` models navigation, selectors, assertions, waits, uploads/downloads and artifacts; no capture backend is attached. |
+| **Replay** | `plan()` resolves variables/scope and `replay()` returns a planned result with pending assertions/pauses; zero steps are executed. |
+| **Session reuse** | `AuthProfile`/`SessionCapture` store references only; secrets are redacted and OTP values are never retained in audit events. |
+| **Script runner** | Script execution is not implemented; flows are validated into `ReplayPlan` values that a future gated adapter could consume. |
 | **User-in-the-loop prompts** | When OTP/MFA/CAPTCHA/approval is required, pause safely and ask user via in-app popup/modal; support OTP code, TOTP approval, push confirmation, magic-link confirmation, manual solve, or abort. |
 | **Detection & validation** | Detect auth success/failure, MFA challenges, CAPTCHA, bot blocks, rate limits, session expiry, unexpected redirects, DOM changes, and error banners. Validate with assertions, URL/state checks, response indicators, and screenshot/DOM evidence. |
-| **Authorized stealth testing** | Opt-in, scope-gated browser profiles, timing controls, proxy/TLS/user-agent configuration, and auditable CDP tuning for authorized detection-resilience testing. |
+| **Authorized stealth testing** | Not implemented. Any future CDP tuning must be opt-in, scope-gated, and auditable; detection rules currently produce warnings/pauses for operator review. |
 | **Precision** | Stable selectors, replay logs, assertions, and artifact-backed debugging over brittle automation. |
 
 ### OTP/MFA & Human-Input Handling
@@ -843,7 +853,7 @@ Planned for Phase 3 as `fs-browser`, with architecture prepared earlier. It prov
 
 ## External Tool Integrations & Tool Manager
 
-FableScope will include a **Tool Manager** so users do not need to manually wire complex dependencies. External tools use audited manifests, capability checks, version pins, sandboxed runners, and normalized output parsers.
+FableScope includes a **Tool Manager** planning surface so users do not need to manually wire complex dependencies. External tools use audited manifests, capability checks, version pins, sandboxed runners, and normalized output parsers; downloads and execution remain operator-gated.
 
 ### Portable-First Tool Manager (No System Install Required)
 
@@ -870,9 +880,9 @@ By default, FableScope uses **portable/integrated tool bundles** so users don't 
 | **Parser/normalizer** | Converts raw output to FableScope findings/assets/artifacts with provenance. |
 | **Health monitor** | Tracks bundle health, last validation, version drift, template freshness, and compatibility. |
 
-### Planned External Integrations
+### External Integrations (adapter-gated)
 
-| Domain | Tools / Integrations (planned) | Mode |
+| Domain | Tools / Integrations | Mode |
 |---|---|---|
 | **AD** | Rubeus, Mimikatz, BloodHound/SharpHound, Impacket, NetExec/CrackMapExec, Certipy, BloodyAD, Responder | Portable adapter/import |
 | **Credential audit** | Hashcat, John the Ripper | Portable adapter |
@@ -899,7 +909,7 @@ By default, FableScope uses **portable/integrated tool bundles** so users don't 
 
 ## Reporting, Evidence & CVSS Calculator
 
-FableScope will include an enterprise-grade reporting engine designed to produce **Big-MNC-style deliverables** for pentests, red team engagements, vulnerability assessments, retests, and compliance-oriented reviews. Reports are evidence-backed, traceable, customizable, and exportable in all major formats.
+FableScope includes an enterprise-grade reporting engine designed to produce **Big-MNC-style deliverables** for pentests, red team engagements, vulnerability assessments, retests, and compliance-oriented reviews. Reports are evidence-backed, traceable, customizable, and exportable in all major formats.
 
 ### Report Types
 
@@ -913,7 +923,7 @@ FableScope will include an enterprise-grade reporting engine designed to produce
 | **Evidence Appendix** | Auditors/technical reviewers | Raw evidence, request/response, screenshots, logs, hashes, timestamps |
 | **Checklist Coverage Report** | QA/security reviewers | What was checked, how, outcome, evidence, reviewer, and gaps/N-A reasons |
 
-### Enterprise Report Template (Planned)
+### Enterprise Report Template
 
 | Section | Contents |
 |---|---|
@@ -977,7 +987,7 @@ Each finding/report record is designed to be complete, auditable, and exportable
 - **Redaction controls**: auto-mask secrets/tokens/PII; manual redact before export; original stored only with permission/policy.
 - **Evidence integrity**: hash (SHA-256), size, MIME type, capture time, and chain-of-custody metadata.
 
-### Supported Report Formats (Planned)
+### Supported Report Formats
 
 | Format | Use Case | Notes |
 |---|---|---|
@@ -1005,9 +1015,9 @@ Formats: **CSV/XLSX/JSON/JSONL/PDF/HTML**. Exports include document hash, genera
 
 ### CVSS Calculator (Built-in)
 
-FableScope will include a built-in CVSS calculator and scoring assistant.
+FableScope includes a built-in CVSS calculator and scoring assistant.
 
-| Capability | Planned Detail |
+| Capability | Detail / Status |
 |---|---|
 | **CVSS versions** | CVSS v3.1 and CVSS v4.0 support (versioned scoring engine). |
 | **Interactive calculator** | UI sliders/selectors for Base, Temporal/Threat, and Environmental metrics where applicable. |
@@ -1046,12 +1056,12 @@ FableScope will include a built-in CVSS calculator and scoring assistant.
 
 ### Database Support
 
-| Database | Planned Role | Notes |
+| Database | Role / Status | Notes |
 |---|---|---|
 | **SQLite** | Default desktop/local DB | WAL, FTS, portable, easy backups, local-first performance |
-| **PostgreSQL** | Team/enterprise DB | Concurrency, JSONB, central reporting, strong indexing/search options |
-| **MySQL / MariaDB** | Enterprise compatibility | Adapter with capability matrix and conformance tests |
-| **Other SQL adapters** | Extensible | Pluggable storage trait with documented capability differences |
+| **PostgreSQL** | Team/enterprise DB (planning only) | Concurrency, JSONB, central reporting; `fs-db` renders reviewed connection plans and schema SQL but does not connect |
+| **MySQL / MariaDB** | Enterprise compatibility (planning only) | Adapter with capability matrix and conformance tests; no driver loaded by `fs-db` |
+| **Other SQL adapters** | Extensible (planned) | Pluggable storage trait with documented capability differences |
 
 ### Storage & DB Features
 
@@ -1103,7 +1113,7 @@ FableScope will include a built-in CVSS calculator and scoring assistant.
 
 ### Management API & CLI
 
-A local authenticated management API will expose the same service layer used by the desktop app and CLI.
+A local authenticated management API exposes the same service layer used by the desktop app and CLI.
 
 | Capability | Planned Endpoint/Use |
 |---|---|
@@ -1162,11 +1172,11 @@ FableScope should feel powerful without being complex. The default experience is
 
 ---
 
-## Planned Usage
+## Usage
 
-> The commands below are **planned** for the initial implementation. They describe intended usage and may change during scaffolding.
+> The commands below are available in the current workspace. Capabilities that require external services, hardware, or authorization remain adapter-gated and are called out where relevant.
 
-### Prerequisites (Planned)
+### Prerequisites
 
 - Rust stable toolchain (`rustup`)
 - Tauri v2 prerequisites for your OS (WebView2 on Windows, system webview deps on Linux/macOS)
@@ -1175,7 +1185,7 @@ FableScope should feel powerful without being complex. The default experience is
 - Optional: Ollama/LM Studio for local AI
 - Optional external tools: Hashcat, John, Rubeus, Mimikatz, Nmap, aircrack-ng, etc. (can be detected/installed/validated through Tool Manager where supported)
 
-### Install / Run (Planned)
+### Install / Run
 
 ```bash
 # Clone
@@ -1185,60 +1195,83 @@ cd FableScope
 # Install Rust deps / build workspace
 cargo build
 
-# Run desktop app (planned Tauri command)
+# Run desktop app
 cargo tauri dev
 
-# Run headless CLI (planned)
+# Run headless CLI (`fablescope` binary)
 cargo run -p fs-cli -- --help
+cargo run -p fs-cli -- cvss-v4 "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
 ```
 
-### Quick Start Workflow (Planned)
+### Quick Start Workflow
 
 1. **Create a project**: set name, target scope, authorization note, and storage profile.
 2. **Use defaults or customize**: default profile works out of the box; advanced settings are optional.
 3. **Configure optional AI**: add OpenCode/OpenCode Go/Z.AI/Ollama/etc., or keep AI off.
 4. **Check tools**: Tool Manager detects/installs/validates required external tools.
 5. **Sync wordlists**: pull SecLists/packs, pin versions, and create a smart pack.
-6. **Start a scan/workflow**: recon fuzzing, AD audit, WiFi assessment, or red team workflow.
-7. **Monitor live results**: use filters/grouping/clusters, inspector, logs, and stats.
-8. **Triage & score**: confirm findings, assign CVSS, map evidence, add remediation.
-9. **Export report**: generate executive/technical/red-team report in PDF/DOCX/HTML/JSON/CSV.
+6. **Start a safe workflow**: scoped connect scan, recon fuzzing, checklist execution, or offline artifact analysis. Hardware/cracking/C2/browser execution requires explicit adapters and authorization.
+7. **Monitor results**: use filters/grouping/clusters, stored events, bus job state, logs, stats, and realtime UI pushes.
+8. **Triage & score**: confirm findings, assign CVSS v3.1/v4.0, map evidence, add retests and remediation.
+9. **Export report**: generate executive/technical reports in JSON/MD/HTML/CSV/SARIF/JSONL/PDF/DOCX/XLSX with redaction by default.
 
-### Planned CLI Examples
+### Current CLI Examples
+
+The CLI binary is `fablescope`. Commands print JSON; stdin is used for structured payloads.
 
 ```bash
-# Create a project
-fs-cli project create --name "Acme Web" --scope-file ./scope.txt
+# Offline utilities
+fablescope hash-id 8846f7ea2f4cbf35
+fablescope cvss "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+fablescope cvss-v4 "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+fablescope wordlist-sources
 
-# Sync wordlists and pin version
-fs-cli wordlists sync --source seclists
-fs-cli wordlists pin --source seclists --version latest-verified
+# Checklist gating (stdin: JSON array of checklist items)
+fablescope checklist-gate < checklist.json
 
-# Check/install/validate an external tool
-fs-cli tools detect hashcat
-fs-cli tools install hashcat
-fs-cli tools validate hashcat
+# Reporting (stdin: findings array or {"project":...,"findings":[...],"checklist":[...]})
+fablescope report-export html < report-input.json
 
-# Run a URL fuzz scan
-fs-cli recon fuzz \
-  --project "Acme Web" \
-  --target https://example.com/FUZZ \
-  --wordlist seclists:Discovery/Web-Content/common.txt \
-  --profile balanced \
-  --out ./reports/acme-recon.json
+# Smart wordlist pack (stdin: PackRequest JSON)
+echo '{"target_type":"web","tech_tags":["nginx","php"]}' | fablescope wordlist-smart
 
-# Generate a report with CVSS
-fs-cli report generate \
-  --project "Acme Web" \
-  --template enterprise-technical \
-  --format pdf \
-  --out ./reports/acme-report.pdf
+# Persist a scoped, fail-closed authorization record for live CLI actions
+echo '{"db_path":"/tmp/fs.sqlite","project_id":"...uuid...","allow":["example.com"],"deny":[],"authorized_by":"client","authorization_ref":"ROE-1"}' | fablescope authorize-project
+echo '{"db_path":"/tmp/fs.sqlite","project_id":"...uuid..."}' | fablescope list-authorizations
 
-# Start local management API (localhost only)
-fs-cli api serve --bind 127.0.0.1:8787
+# Authorization-gated connect scan (stdin: ScanPlan JSON + db_path; explicit allow/deny)
+fablescope net-scan < scan-plan.json
+
+# Offline AI completion (local provider; remote egress is not enabled by this command)
+echo '{"prompt":"Summarize this finding","project_id":"demo"}' | fablescope ai-local
+
+# Demo management API route (no listener)
+echo '{"method":"GET","path":"/health"}' | fablescope api-route
+
+# Offline vetted tool catalog and non-executing approval/sandbox gates
+fablescope tool-catalog
+echo '{"risk":"low"}' | fablescope tool-approval
+echo '{"executable":"ffuf","isolation_root":"/tmp/fs","cwd":"/tmp/fs/job"}' | fablescope tool-sandbox
+
+# Encrypted secret references (values are never printed)
+echo '{"path":"/tmp/fs/secrets.json","passphrase":"local-pass","action":"set","label":"api","value":"s3cr3t"}' | fablescope secret-store
+
+# Delivery retry schedule and failed-delivery review workflow
+echo '{"policy":{"max_attempts":3,"base_backoff_ms":250,"multiplier":2,"max_backoff_ms":30000}}' | fablescope delivery-review
+
+# Signed plugin verification (default: verify only; "sign":true is an explicit test-fixture helper)
+echo '{"manifest":{"id":"demo","name":"Demo","version":"1.0.0","min_host_version":"0.1.0","capabilities":["reporting"],"signature":{"algorithm":"hmac-sha256","digest":""}},"sign":true}' | fablescope plugin-verify
+
+# Seeded hardening corpus and gated external DB plan (no connection)
+echo '{"seed":7,"cases":64}' | fablescope hardening-fuzz
+echo '{"kind":"postgres","dsn":"postgres://u:pw@localhost/db?sslmode=require","gate_approved":true,"explicit_approval":true}' | fablescope db-plan
 ```
 
-### Planned UI Workflow Examples
+`net-scan` opens no socket unless every target is covered by an active authorization record in the local SQLite store (pass `db_path` in the plan or set `FABLESCOPE_DB_PATH`). Desktop live probes, fuzzing, crawls, cloud/subdomain probing, checklist runs, and tool runs use the same fail-closed authorization model. External delivery, browser driving, and hardware execution are not started by these examples.
+
+Desktop exposes the corresponding runtime surfaces through Tauri commands, including the loopback management API listener and persisted bus/authorization/settings commands. External delivery, browser driving, and hardware execution are not started by these examples.
+
+### UI Workflow Examples
 
 | Workflow | Steps |
 |---|---|
@@ -1276,26 +1309,31 @@ Only use FableScope against systems, networks, accounts, applications, wireless 
 
 ### Implemented Foundation
 
-- [x] Rust workspace + Tauri v2 desktop shell (`apps/desktop/src-tauri`, UI in `apps/desktop/ui`).
-- [x] `fs-core`: domain/checklist/evidence/finding models, scope validation, finding traceability fields.
-- [x] `fs-config`: workspace/scan/bug bounty/AI/update config schema, JSON import/export/validation.
-- [x] `fs-storage`: SQLite WAL + migrations for projects, scope, jobs, findings, checklist items, tool runs, config snapshots, audit log, recon results; export bundle, confirmed checklist JSON/CSV, timeline.
-- [x] `fs-tools`: portable-first manifests, platform bundles, detect/provision/download/SHA256/zip/raw extract, profile/args/correlation/project/check run metadata, artifact capture, manifest import/export.
-- [x] `fs-checklists`: OWASP web minimal template, instantiate/coverage, template->check lookup.
-- [x] `fs-recon`: scoped HTTP probe, fuzz target generation/dedup.
-- [x] Desktop commands/UI: projects, scope save/load, config load/save, checklist load/update/run/export/timeline, recon probe/fuzz/load, tools detect/provision/manifest/run/runs, findings promote/list, audit.
-- [x] Added `fs-wordlists` (builtin packs, load/dedup/hash, DB custom packs), `fs-reporting` (simplified CVSS v3.1, JSON/MD/HTML/CSV/SARIF-like report render), `fs-ai` (optional deterministic/no-egress provider from config).
-- [x] Desktop commands/UI wired for wordlist packs/save, fuzz by pack, CVSS calc, report export (MD/HTML/CSV/SARIF), confirmed checklist export (JSON/CSV/HTML), AI complete (deterministic/disabled by config), checklist templates seed.
-- [x] Checklist promotion links `finding_id` back to checklist item; builtin checklist templates now include web+API minimal.
-- [x] Workspace tests green: **24 passed, 0 failed** (`cargo test --workspace --exclude fablescope-desktop`).
+- [x] Rust workspace + Tauri v2 desktop shell (`apps/desktop/src-tauri`, UI in `apps/desktop/ui`), with `cargo check -p fablescope-desktop` green.
+- [x] `fs-core`: domain/checklist/evidence/finding models, scope wildcards/CIDR/URLs, RBAC roles/permissions, authorization and retest records.
+- [x] `fs-config` + `fs-storage`: config profiles/inheritance, redacting bundles, SQLite migrations for events/authorizations/retests/settings profiles/artifacts/plugins, search, backup, maintenance, plugin registry.
+- [x] `fs-bus` + `fs-http`: typed bounded event bus, job lifecycle/cancellation/metrics, SQLite event sink; scope-checked HTTP client with retries/rate limiting/redaction/evidence hashing.
+- [x] `fs-tools` + `fs-wordlists`: portable bundle verification, sanitized env, risk gates, output caps, version drift, template profiles; smart packs with provenance, attribution, pin audit, update decisions.
+- [x] `fs-checklists` + `fs-reporting`: WSTG/ASVS/API/MASVS/MASTG templates, coverage/confidence gates, execution detail export; CVSS v3.1/v4.0, enterprise HTML, PDF/DOCX/XLSX/JSONL, redaction, evidence bundles.
+- [x] `fs-ai` + `fs-ml`: local-by-default runtime with routing/fallback, redaction, budgets, schema validation, audit; fingerprints, anomaly scoring, seeded ranking/priority models, feedback learning, tech detection.
+- [x] `fs-net` + `fs-browser`: scope-checked TCP connect scans, rate limits/jitter/cancellation, scanner parsers, finding promotion; operator-authored browser flow planning with pause requests and redaction (no driver).
+- [x] `fs-api` + `fs-integrations` + `fs-intel`: loopback RBAC router/listener, signed webhook dry-runs, tracker previews, SIEM/import helpers, deterministic delivery retry schedules/review workflow, update staging/rollback, knowledge-pack approval gating.
+- [x] `fs-secrets` + `fs-plugins` + `fs-distributed` + `fs-hardening` + `fs-db`: AES-GCM secret vault with redaction/audit, signed plugin manifests/planning only, offline broker protocol with leases/heartbeats/acks, seeded fuzz corpora/installer checks, and gated Postgres/MySQL plan rendering.
+- [x] Desktop commands/UI: original project/scope/config/checklist/recon/tools/findings flows plus bus jobs/events/metrics, realtime event stream, authorization/retest/settings profiles, search/backup/import/delete/plugins, scoped network scan/import, browser planning, API demo/start/stop, webhook/tracker/update/AI/ML actions, approval gates, secret vault, delivery reviews, plugin plans, broker demo, hardening checks, and gated DB plans.
+- [x] Headless CLI exposes offline service commands including CVSS v3.1/v4.0, checklist gating, report export, smart packs, browser planning, scoped connect scans, API routing, webhook/tracker dry-runs, update planning, AI-local, ML scoring, tool approval gates, secret store, delivery reviews, plugin plans, broker demo, hardening checks, and gated DB plans.
+- [x] Workspace tests green: **400 passed, 0 failed** (`cargo test --workspace --exclude fablescope-desktop`).
 
-### Next Implementation Priorities
+### Remaining Gated Work
 
-1. **P1 fuzz/recon engine** - mutators, baselines, clustering, filters/grouping, DNS/subdomain/asset graph, cloud exposure, realtime event stream.
-2. **Wordlists/intel** - SecLists/public registry, auto-update, version pin/rollback, provenance, smart packs.
-3. **Checklist/tool execution depth** - vetted OS/arch bundle catalog with checksums/provenance, risk/OOB/auth gates, normalized output->findings/evidence, richer timeline.
-4. **AI runtime** - provider adapters, local-only/no-egress enforcement, scoped agents, redaction/audit.
-5. **Reporting/safety** - CVSS calculator, evidence-first PDF/HTML/DOCX/JSON/CSV exports, enterprise templates, authorization gates, redaction.
+The service-layer work for realtime events, adapter gates, credentials/egress review, distributed/plugin protocols, and hardening is in place. The following still require external infrastructure, authorization, or operator-provided integrations:
+
+1. **Live adapter execution** - actual download/install/run of third-party tools, with operator approvals and sandbox policy enforced by the caller.
+2. **Live distributed workers and plugin runtime** - real network transport, worker daemons, and dynamic plugin loading; current protocol/manifest surfaces are offline and planning-only.
+3. **External database connections** - `fs-db` renders reviewed plans and schema SQL but never connects or executes SQL.
+4. **Hardware/cloud/C2/browser driving** - radio capture, live cloud collection, C2 infrastructure, and browser control remain adapter/hardware/authorization gated.
+5. **UI polish** - theming, keybindings, and richer visualization of events and findings.
+
+See `SECURITY_REVIEW.md` for the current threat model, mitigations, residual risks, and operator responsibilities.
 
 ### Quality Targets
 
@@ -1310,9 +1348,9 @@ Only use FableScope against systems, networks, accounts, applications, wireless 
 
 ## Contributing
 
-Contributions will be welcome once the initial scaffold is in place.
+Contributions are welcome.
 
-Planned contribution areas:
+Contribution areas:
 
 - Recon/fuzz engine and mutators
 - Wordlist parsers/source adapters

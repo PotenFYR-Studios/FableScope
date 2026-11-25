@@ -73,7 +73,9 @@ fn url_encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len() * 3);
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -91,8 +93,16 @@ fn base64_encode(s: &str) -> String {
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(T[((n >> 18) & 63) as usize] as char);
         out.push(T[((n >> 12) & 63) as usize] as char);
-        out.push(if chunk.len() > 1 { T[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[(n & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -115,7 +125,13 @@ fn title_case(s: &str) -> String {
 
 fn swap_case(s: &str) -> String {
     s.chars()
-        .map(|c| if c.is_uppercase() { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() })
+        .map(|c| {
+            if c.is_uppercase() {
+                c.to_ascii_lowercase()
+            } else {
+                c.to_ascii_uppercase()
+            }
+        })
         .collect()
 }
 
@@ -134,7 +150,13 @@ pub fn apply(mutator: Mutator, seed: &str) -> Vec<String> {
                     n.to_string(),
                 ]
             } else {
-                vec!["0".into(), "1".into(), "2".into(), "100".into(), "9999".into()]
+                vec![
+                    "0".into(),
+                    "1".into(),
+                    "2".into(),
+                    "100".into(),
+                    "9999".into(),
+                ]
             }
         }
         Mutator::Boundary => vec![
@@ -146,7 +168,14 @@ pub fn apply(mutator: Mutator, seed: &str) -> Vec<String> {
             "9223372036854775807".into(),
             "A".repeat(256),
         ],
-        Mutator::Boolean => vec!["true".into(), "false".into(), "1".into(), "0".into(), "yes".into(), "no".into()],
+        Mutator::Boolean => vec![
+            "true".into(),
+            "false".into(),
+            "1".into(),
+            "0".into(),
+            "yes".into(),
+            "no".into(),
+        ],
         Mutator::TypeJuggle => vec![
             "null".into(),
             "[]".into(),
@@ -156,7 +185,12 @@ pub fn apply(mutator: Mutator, seed: &str) -> Vec<String> {
             format!("[\"{s}\"]"),
         ],
         Mutator::Case => {
-            let mut v = vec![s.to_lowercase(), s.to_uppercase(), title_case(s), swap_case(s)];
+            let mut v = vec![
+                s.to_lowercase(),
+                s.to_uppercase(),
+                title_case(s),
+                swap_case(s),
+            ];
             v.retain(|x| !x.is_empty());
             v
         }
@@ -198,7 +232,11 @@ pub fn generate(seed: &str, strategies: &[Mutator]) -> Vec<Payload> {
             }
             // Dedup across families but keep the first family that produced it.
             if seen.insert(v.clone()) {
-                out.push(Payload { value: v, family: m.family().to_string(), mutator: m });
+                out.push(Payload {
+                    value: v,
+                    family: m.family().to_string(),
+                    mutator: m,
+                });
             }
         }
     }

@@ -8,8 +8,8 @@
 
 use crate::HttpProbeResult;
 use serde::{Deserialize, Serialize};
-use std::collections::hash_map::DefaultHasher;
 use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 /// A normalized fingerprint of a response, used for dedup and clustering.
@@ -146,7 +146,12 @@ pub fn cluster(results: &[HttpProbeResult], max_distance: u32) -> Vec<Cluster> {
         }
         if !placed {
             let id = clusters.len();
-            clusters.push(Cluster { id, representative: fp, members: vec![r.url.clone()], size: 1 });
+            clusters.push(Cluster {
+                id,
+                representative: fp,
+                members: vec![r.url.clone()],
+                size: 1,
+            });
         }
     }
     clusters.sort_by(|a, b| b.size.cmp(&a.size));
@@ -170,9 +175,19 @@ pub fn calibrate(controls: &[HttpProbeResult]) -> Baseline {
         *status_counts.entry(fp.status_class.clone()).or_default() += 1;
         *length_counts.entry(fp.length_bucket).or_default() += 1;
     }
-    let common_status = status_counts.into_iter().max_by_key(|(_, c)| *c).map(|(s, _)| s);
-    let common_length_bucket = length_counts.into_iter().max_by_key(|(_, c)| *c).map(|(l, _)| l);
-    Baseline { fingerprints: fps, common_status, common_length_bucket }
+    let common_status = status_counts
+        .into_iter()
+        .max_by_key(|(_, c)| *c)
+        .map(|(s, _)| s);
+    let common_length_bucket = length_counts
+        .into_iter()
+        .max_by_key(|(_, c)| *c)
+        .map(|(l, _)| l);
+    Baseline {
+        fingerprints: fps,
+        common_status,
+        common_length_bucket,
+    }
 }
 
 /// Score a result against a baseline. Returns 0.0 (matches baseline noise) to
@@ -206,7 +221,8 @@ pub fn novelty_score(result: &HttpProbeResult, baseline: &Baseline) -> f32 {
 
 /// Deduplicate results, keeping one representative per exact fingerprint.
 pub fn dedup(results: &[HttpProbeResult]) -> Vec<HttpProbeResult> {
-    let mut seen: std::collections::BTreeSet<(String, u64, u64)> = std::collections::BTreeSet::new();
+    let mut seen: std::collections::BTreeSet<(String, u64, u64)> =
+        std::collections::BTreeSet::new();
     let mut out = Vec::new();
     for r in results {
         let fp = fingerprint(r);

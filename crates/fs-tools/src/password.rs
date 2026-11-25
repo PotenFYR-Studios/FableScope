@@ -33,7 +33,14 @@ pub struct PasswordPolicy {
 
 impl Default for PasswordPolicy {
     fn default() -> Self {
-        Self { length: 16, lower: true, upper: true, digits: true, symbols: true, exclude: String::new() }
+        Self {
+            length: 16,
+            lower: true,
+            upper: true,
+            digits: true,
+            symbols: true,
+            exclude: String::new(),
+        }
     }
 }
 
@@ -62,7 +69,8 @@ impl PasswordPolicy {
 
     fn required_classes(&self) -> Vec<Vec<u8>> {
         let exclude: BTreeSet<u8> = self.exclude.bytes().collect();
-        let filt = |c: &[u8]| -> Vec<u8> { c.iter().copied().filter(|b| !exclude.contains(b)).collect() };
+        let filt =
+            |c: &[u8]| -> Vec<u8> { c.iter().copied().filter(|b| !exclude.contains(b)).collect() };
         let mut v = Vec::new();
         if self.lower {
             v.push(filt(LOWER));
@@ -165,7 +173,11 @@ pub fn generate(policy: &PasswordPolicy, count: usize, seed: Option<u64>) -> Vec
         let pw = generate_one(policy, &mut r);
         if seen.insert(pw.clone()) {
             let entropy_bits = estimate_entropy(&pw);
-            out.push(Candidate { value: pw, entropy_bits, provenance: Provenance::Algorithmic });
+            out.push(Candidate {
+                value: pw,
+                entropy_bits,
+                provenance: Provenance::Algorithmic,
+            });
         }
     }
     out
@@ -175,21 +187,33 @@ pub fn generate(policy: &PasswordPolicy, count: usize, seed: Option<u64>) -> Vec
 /// full EFF list via the wordlist registry).
 pub fn default_passphrase_words() -> Vec<&'static str> {
     vec![
-        "apple", "river", "stone", "cloud", "ember", "maple", "quartz", "harbor", "meadow", "lantern",
-        "copper", "willow", "cedar", "falcon", "pebble", "thunder", "marble", "cobalt", "violet", "amber",
-        "crystal", "jungle", "orbit", "prairie", "silver", "velvet", "walnut", "zephyr", "glacier", "nectar",
-        "comet", "dagger", "fern", "garnet", "hollow", "indigo", "jasper", "kettle", "ladder", "mango",
+        "apple", "river", "stone", "cloud", "ember", "maple", "quartz", "harbor", "meadow",
+        "lantern", "copper", "willow", "cedar", "falcon", "pebble", "thunder", "marble", "cobalt",
+        "violet", "amber", "crystal", "jungle", "orbit", "prairie", "silver", "velvet", "walnut",
+        "zephyr", "glacier", "nectar", "comet", "dagger", "fern", "garnet", "hollow", "indigo",
+        "jasper", "kettle", "ladder", "mango",
     ]
 }
 
 /// Generate a Diceware-style passphrase from a wordlist.
-pub fn generate_passphrase(words: &[&str], count: usize, separator: &str, seed: Option<u64>) -> Candidate {
+pub fn generate_passphrase(
+    words: &[&str],
+    count: usize,
+    separator: &str,
+    seed: Option<u64>,
+) -> Candidate {
     let mut r = rng(seed);
-    let picks: Vec<&str> = (0..count.max(1)).map(|_| *words.choose(&mut r).unwrap_or(&"word")).collect();
+    let picks: Vec<&str> = (0..count.max(1))
+        .map(|_| *words.choose(&mut r).unwrap_or(&"word"))
+        .collect();
     let value = picks.join(separator);
     // Passphrase entropy = count * log2(wordlist size).
     let entropy_bits = count as f32 * (words.len().max(2) as f32).log2();
-    Candidate { value, entropy_bits, provenance: Provenance::Algorithmic }
+    Candidate {
+        value,
+        entropy_bits,
+        provenance: Provenance::Algorithmic,
+    }
 }
 
 /// Mangling rules applied to a base word to derive candidate variants
@@ -217,7 +241,13 @@ pub fn mangle(base: &str, provenance: Provenance) -> Vec<Candidate> {
         }
     };
     let mut variants: BTreeSet<String> = BTreeSet::new();
-    let bases = [base.to_string(), base.to_lowercase(), base.to_uppercase(), title, leet];
+    let bases = [
+        base.to_string(),
+        base.to_lowercase(),
+        base.to_uppercase(),
+        title,
+        leet,
+    ];
     let suffixes = ["", "1", "123", "!", "@123", "2024", "2025", "#1"];
     for b in &bases {
         if b.is_empty() {
@@ -231,7 +261,11 @@ pub fn mangle(base: &str, provenance: Provenance) -> Vec<Candidate> {
         .into_iter()
         .map(|v| {
             let entropy_bits = estimate_entropy(&v);
-            Candidate { value: v, entropy_bits, provenance }
+            Candidate {
+                value: v,
+                entropy_bits,
+                provenance,
+            }
         })
         .collect()
 }
@@ -242,7 +276,10 @@ mod tests {
 
     #[test]
     fn respects_length_and_classes() {
-        let policy = PasswordPolicy { length: 20, ..Default::default() };
+        let policy = PasswordPolicy {
+            length: 20,
+            ..Default::default()
+        };
         let out = generate(&policy, 5, Some(42));
         assert_eq!(out.len(), 5);
         for c in &out {
@@ -255,7 +292,11 @@ mod tests {
 
     #[test]
     fn exclusions_honoured() {
-        let policy = PasswordPolicy { length: 30, exclude: "0Oo".into(), ..Default::default() };
+        let policy = PasswordPolicy {
+            length: 30,
+            exclude: "0Oo".into(),
+            ..Default::default()
+        };
         let out = generate(&policy, 3, Some(7));
         for c in &out {
             assert!(!c.value.contains('0'));
@@ -269,12 +310,18 @@ mod tests {
         let policy = PasswordPolicy::default();
         let a = generate(&policy, 3, Some(99));
         let b = generate(&policy, 3, Some(99));
-        assert_eq!(a.iter().map(|c| &c.value).collect::<Vec<_>>(), b.iter().map(|c| &c.value).collect::<Vec<_>>());
+        assert_eq!(
+            a.iter().map(|c| &c.value).collect::<Vec<_>>(),
+            b.iter().map(|c| &c.value).collect::<Vec<_>>()
+        );
     }
 
     #[test]
     fn no_duplicates() {
-        let policy = PasswordPolicy { length: 12, ..Default::default() };
+        let policy = PasswordPolicy {
+            length: 12,
+            ..Default::default()
+        };
         let out = generate(&policy, 20, Some(5));
         let uniq: BTreeSet<_> = out.iter().map(|c| c.value.clone()).collect();
         assert_eq!(uniq.len(), out.len());
@@ -297,7 +344,10 @@ mod tests {
     #[test]
     fn mangle_produces_variants() {
         let v = mangle("password", Provenance::Algorithmic);
-        assert!(v.iter().any(|c| c.value == "Password123" || c.value == "password123"));
+        assert!(
+            v.iter()
+                .any(|c| c.value == "Password123" || c.value == "password123")
+        );
         assert!(v.iter().any(|c| c.value.contains('@'))); // leet
     }
 }

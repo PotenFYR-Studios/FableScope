@@ -112,6 +112,72 @@
         <pre id="phase3bOut">[]</pre>
       </div>
 
+      <div class="card">
+        <h3>Platform Services — guardrails, bus, AI & integrations</h3>
+        <div class="muted">Operator-controlled surfaces. Authorization records, profiles and updates are persisted; AI defaults to offline; browser replay is planning-only; management API binds to loopback unless explicitly allowed.</div>
+        <div class="row" style="margin-top:8px"><input id="platformJobId" placeholder="bus job id (optional)" /><input id="aiPrompt" placeholder="AI prompt (offline by default)" /></div>
+        <textarea id="platformInput" rows="5" placeholder='JSON payload for the selected action, e.g. {"allow":["example.com"],"deny":[],"authorized_by":"you","authorization_ref":"ROE-1"}'></textarea>
+        <div class="row">
+          <button id="busJobsBtn">Bus Jobs</button><button id="busEventsBtn">Bus Events</button><button id="busMetricsBtn">Bus Metrics</button>
+          <button id="busCreateBtn">Create Bus Job</button><button id="busStartBtn">Start Job</button><button id="busProgressBtn">Progress</button>
+          <button id="busCompleteBtn">Complete Job</button><button id="busCancelBtn">Cancel Job</button><button id="emitEventBtn">Emit Event</button>
+        </div>
+        <div class="row">
+          <button id="authorizeBtn">Authorize</button><button id="listAuthBtn">Authorizations</button><button id="revokeAuthBtn">Revoke Auth</button>
+          <button id="saveRetestBtn">Save Retest</button><button id="listRetestsBtn">Retests</button><button id="listDbEventsBtn">Stored Events</button>
+        </div>
+        <div class="row"><input id="runAuthorizationJson" style="width:100%" value='{"tier":"low","authorized":true,"reason":"authorized lab test","actor":"operator"}' placeholder="Explicit run authorization JSON (tier, authorized, reason, actor)" /></div>
+        <div class="muted">Live probes, scans and tool runs are deny-by-default: authorize the project first, then supply an explicit run authorization.</div>
+        <div class="row">
+          <button id="saveProfileBtn">Save Profile</button><button id="listProfilesBtn">Profiles</button><button id="resolveProfileBtn">Resolve Profile</button>
+          <button id="searchBtn">Search Project</button><button id="maintenanceBtn">DB Maintenance</button><button id="backupBtn">Backup DB</button>
+        </div>
+        <div class="row">
+          <button id="importProjectBtn">Import Project</button><button id="deleteProjectBtn">Delete Project</button>
+          <button id="registerPluginBtn">Register Plugin</button><button id="listPluginsBtn">Plugins</button><button id="rankFindingsBtn">Rank Findings</button>
+        </div>
+        <div class="row">
+          <button id="browserPlanBtn">Plan Browser Flow</button><button id="browserReplayBtn">Replay Plan (no execution)</button>
+          <button id="netScanBtn">Scoped Connect Scan</button><button id="netImportBtn">Import Scan Output</button>
+        </div>
+        <div class="row">
+          <button id="apiRouteBtn">Demo API Route</button><button id="apiStartBtn">Start API</button><button id="apiStopBtn">Stop API</button>
+          <button id="webhookBtn">Webhook Dry Run</button><button id="trackerBtn">Tracker Preview</button>
+        </div>
+        <div class="row">
+          <button id="intelPlanBtn">Plan Updates</button><button id="intelScanBtn">Scan Pack</button>
+          <button id="aiBtn">AI Complete (local by default)</button><button id="mlAnomalyBtn">Anomaly Score</button>
+        </div>
+        <pre id="platformOut">[]</pre>
+        <div class="row" style="margin-top:8px"><strong>Realtime event stream</strong><button id="clearStreamBtn">Clear</button></div>
+        <pre id="eventStreamOut">[]</pre>
+      </div>
+
+      <div class="card">
+        <h3>Phase 4 — Operational services (offline, gated)</h3>
+        <div class="muted">Approval, secret vault, delivery review, plugin manifests, broker simulation, hardening and DB planning. Nothing here downloads, executes jobs, loads plugin code, or connects to a database.</div>
+        <textarea id="opsInput" rows="5" placeholder='JSON payload, e.g. {"passphrase":"local-pass","label":"api","value":"secret"}'></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="toolCatalogBtn">Vetted Tool Catalog</button><button id="toolApprovalBtn">Approval Gate</button>
+          <button id="toolSandboxBtn">Sandbox Plan</button><button id="toolNormalizeBtn">Normalize Output</button>
+        </div>
+        <div class="row">
+          <input id="secretId" placeholder="Secret UUID (get/delete)" />
+          <button id="secretSetBtn">Secret Set</button><button id="secretGetBtn">Secret Exists</button>
+          <button id="secretListBtn">Secret List</button><button id="secretDeleteBtn">Secret Delete</button>
+          <button id="secretAuditBtn">Secret Audit</button>
+        </div>
+        <div class="row">
+          <button id="deliveryReviewBtn">Delivery Review</button><button id="pluginVerifyBtn">Verify Plugin</button>
+          <button id="pluginPlanBtn">Plugin Load Plan</button><button id="brokerDemoBtn">Broker Demo</button>
+        </div>
+        <div class="row">
+          <button id="hardeningFuzzBtn">Seeded Fuzz Checks</button><button id="installerCheckBtn">Installer Check</button>
+          <button id="dbPlanBtn">DB Connection Plan</button>
+        </div>
+        <pre id="opsOut">{}</pre>
+      </div>
+
       <div class="grid">
         <div class="card">
           <h3>Config (import/export-ready JSON)</h3>
@@ -145,19 +211,28 @@
   </div>
   <script>
     const invoke = (cmd, args={}) => window.__TAURI__.core.invoke(cmd, args);
+    const listen = window.__TAURI__.event.listen;
     const $ = (id) => document.getElementById(id);
     const show = (id, v) => $(id).textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+    const eventStream = [];
+    const renderStream = () => show('eventStreamOut', eventStream);
 
     async function refreshProjects() { show('projectsOut', await invoke('list_projects')); }
     async function loadConfig() { const cfg = await invoke('get_config'); $('configText').value = JSON.stringify(cfg, null, 2); }
     async function init() {
       try {
+        await listen('fablescope://event', (event) => {
+          eventStream.push(event.payload);
+          if (eventStream.length > 100) eventStream.shift();
+          renderStream();
+        });
         show('info', await invoke('app_info'));
         await refreshProjects();
         await loadConfig();
       } catch (e) { show('info', String(e)); }
     }
 
+    $('clearStreamBtn').onclick = () => { eventStream.length = 0; renderStream(); };
     $('refreshProjects').onclick = () => refreshProjects().catch(e=>show('projectsOut', String(e)));
     $('createProject').onclick = async () => {
       try { const p = await invoke('create_project', { name: $('projectName').value || 'Untitled Project' }); $('projectId').value = p.id; await refreshProjects(); await $('loadChecklist').click(); }
@@ -230,7 +305,7 @@
     };
     $('runCheck').onclick = async () => {
       try {
-        show('checklistOut', await invoke('run_check', { projectId: $('projectId').value, checkId: $('checkId').value, target: $('checkTarget').value }));
+        show('checklistOut', await invoke('run_check', { projectId: $('projectId').value, checkId: $('checkId').value, target: $('checkTarget').value, authorizationJson: runAuthorization() }));
         await $('loadChecklist').click();
       } catch(e){ show('checklistOut', String(e)); }
     };
@@ -240,7 +315,7 @@
       catch(e){ alert(String(e)); }
     };
     $('loadTools').onclick = async () => { try { show('toolsOut', await invoke('list_tools')); } catch(e){ show('toolsOut', String(e)); } };
-    $('provisionTool').onclick = async () => { try { show('toolsOut', await invoke('provision_tool', { toolId: $('toolId').value })); } catch(e){ show('toolsOut', String(e)); } };
+    $('provisionTool').onclick = async () => { try { show('toolsOut', await invoke('provision_tool', { toolId: $('toolId').value, confirmDownload: true })); } catch(e){ show('toolsOut', String(e)); } };
     $('exportManifests').onclick = async () => { try { show('toolsOut', await invoke('export_tool_manifests')); } catch(e){ show('toolsOut', String(e)); } };
     $('importManifests').onclick = async () => { try { show('toolsOut', await invoke('import_tool_manifests', { manifestsJson: $('configText').value })); } catch(e){ show('toolsOut', String(e)); } };
     $('loadRuns').onclick = async () => { try { show('toolsOut', await invoke('list_tool_runs')); } catch(e){ show('toolsOut', String(e)); } };
@@ -248,7 +323,7 @@
     $('runTool').onclick = async () => {
       try {
         const args = $('toolArgs').value.split(',').map(s=>s.trim()).filter(Boolean);
-        show('toolsOut', await invoke('run_tool', { toolId: $('toolId').value, args, profile: null, projectId: $('runProjectId').value || null, checkId: $('runCheckId').value || null }));
+        show('toolsOut', await invoke('run_tool', { toolId: $('toolId').value, args, profile: null, projectId: $('runProjectId').value || null, checkId: $('runCheckId').value || null, authorizationJson: runAuthorization() }));
       } catch(e){ show('toolsOut', String(e)); }
     };
     $('loadTemplate').onclick = async () => { try { show('toolsOut', await invoke('list_checklist_templates')); } catch(e){ show('toolsOut', String(e)); } };
@@ -260,6 +335,8 @@
     $('exportReportSarif').onclick = async () => { try { show('toolsOut', await invoke('export_project_report', { projectId: $('projectId').value, format: 'sarif' })); } catch(e){ show('toolsOut', String(e)); } };
 
     // --- Phase 1 smart recon / tools ---
+    // Live tool runs always carry an explicit, operator-visible authorization.
+    const runAuthorization = () => ($('runAuthorizationJson') && $('runAuthorizationJson').value.trim()) || null;
     const csv = (id) => $(id).value.split(',').map(s=>s.trim()).filter(Boolean);
     const scopeAllow = () => csv('allow');
     const scopeDeny = () => csv('deny');
@@ -317,6 +394,184 @@
     $('rtCatalogBtn').onclick = async () => { try { show('phase3bOut', await invoke('redteam_catalog')); } catch(e){ show('phase3bOut', String(e)); } };
     $('rtPlanBtn').onclick = async () => { try { show('phase3bOut', await invoke('redteam_build_plan', { name: $('rtName').value || 'operation', techniqueIds: csv('rtTechniques'), objective: 'authorized emulation', authorized: true })); } catch(e){ show('phase3bOut', String(e)); } };
     $('mobAnalyzeBtn').onclick = async () => { try { show('phase3bOut', await invoke('mobile_analyze_manifest', { projectId: $('projectId').value || null, content: $('mobManifest').value })); } catch(e){ show('phase3bOut', String(e)); } };
+
+    // --- Platform services ---
+    const platformJson = () => {
+      const raw = $('platformInput').value.trim();
+      if (!raw) return {};
+      try { return JSON.parse(raw); } catch (e) { throw new Error('platformInput must be JSON: ' + e); }
+    };
+    const platformRun = async (cmd, args) => {
+      try { show('platformOut', await invoke(cmd, args)); }
+      catch (e) { show('platformOut', String(e)); }
+    };
+    const platformProject = () => $('projectId').value || null;
+    const platformJob = () => $('platformJobId').value || null;
+    const stringify = (v, fallback) => v === undefined || v === null ? fallback : (typeof v === 'string' ? v : JSON.stringify(v));
+
+    $('busJobsBtn').onclick = () => platformRun('bus_jobs', {});
+    $('busEventsBtn').onclick = () => platformRun('bus_events', { projectId: platformProject(), jobId: platformJob(), kind: null });
+    $('busMetricsBtn').onclick = () => platformRun('bus_metrics', {});
+    $('busCreateBtn').onclick = () => platformRun('bus_create_job', {
+      projectId: platformProject(), kind: platformJson().kind || 'manual', module: platformJson().module || null,
+    });
+    $('busStartBtn').onclick = () => platformRun('bus_job_start', { jobId: platformJob() });
+    $('busProgressBtn').onclick = () => platformRun('bus_job_progress', {
+      jobId: platformJob(), percent: platformJson().percent || 50, message: platformJson().message || null,
+    });
+    $('busCompleteBtn').onclick = () => platformRun('bus_job_complete', { jobId: platformJob(), resultJson: stringify(platformJson().result, '{}') });
+    $('busCancelBtn').onclick = () => platformRun('bus_job_cancel', { jobId: platformJob() });
+    $('emitEventBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('emit_event', {
+        projectId: platformProject(), jobId: platformJob(), module: p.module || 'ui', kind: p.kind || 'manual.event',
+        payloadJson: stringify(p.payload, '{}'),
+      });
+    };
+    $('authorizeBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('authorize_project', {
+        projectId: platformProject(), allow: p.allow || scopeAllow(), deny: p.deny || scopeDeny(),
+        authorizedBy: p.authorized_by || p.authorizedBy || 'operator',
+        authorizationRef: p.authorization_ref || p.authorizationRef || 'local', expiresAt: p.expires_at || p.expiresAt || null,
+      });
+    };
+    $('listAuthBtn').onclick = () => platformRun('list_authorizations', { projectId: platformProject() });
+    $('revokeAuthBtn').onclick = () => platformRun('revoke_authorization', { authId: platformJson().auth_id || platformJob() });
+    $('saveRetestBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('save_retest', {
+        findingId: p.finding_id || p.findingId, projectId: platformProject(), status: p.status || 'open',
+        notes: p.notes || null, retestedBy: p.retested_by || p.retestedBy || 'operator',
+      });
+    };
+    $('listRetestsBtn').onclick = () => platformRun('list_retests', { findingId: platformJson().finding_id || platformJson().findingId });
+    $('listDbEventsBtn').onclick = () => platformRun('list_events', {
+      projectId: platformProject(), jobId: platformJob(), kind: platformJson().kind || null, limit: platformJson().limit || 200,
+    });
+    $('saveProfileBtn').onclick = () => {
+      const p = platformJson();
+      const config = p.config !== undefined ? p.config : ($('configText').value.trim() || {});
+      return platformRun('save_settings_profile', {
+        id: p.id || 'default', name: p.name || 'Default', scope: p.scope || 'global',
+        configJson: stringify(config, '{}'),
+      });
+    };
+    $('listProfilesBtn').onclick = () => platformRun('list_settings_profiles', {});
+    $('resolveProfileBtn').onclick = () => platformRun('resolve_settings_profile', {
+      id: platformJson().id || 'default', overridesJson: stringify(platformJson().overrides, '{}'),
+    });
+    $('searchBtn').onclick = () => platformRun('search_project', {
+      projectId: platformProject(), query: platformJson().query || '', limit: platformJson().limit || 100,
+    });
+    $('maintenanceBtn').onclick = () => platformRun('db_maintenance', {});
+    $('backupBtn').onclick = () => platformRun('backup_database', { path: platformJson().path || 'fablescope-backup.db' });
+    $('importProjectBtn').onclick = () => platformRun('import_project', { bundleJson: stringify(platformJson(), '{}') });
+    $('deleteProjectBtn').onclick = () => platformRun('delete_project', { projectId: platformProject() });
+    $('registerPluginBtn').onclick = () => platformRun('register_plugin', { manifestJson: stringify(platformJson(), '{}') });
+    $('listPluginsBtn').onclick = () => platformRun('list_plugins', {});
+    $('rankFindingsBtn').onclick = () => platformRun('rank_project_findings', {
+      projectId: platformProject(), weightsJson: stringify(platformJson().weights, null), limit: platformJson().limit || 50,
+    });
+    $('browserPlanBtn').onclick = () => platformRun('browser_plan_flow', {
+      flowJson: stringify(platformJson().flow || platformJson(), '{}'), engineStatus: platformJson().engine_status || null,
+    });
+    $('browserReplayBtn').onclick = () => platformRun('browser_replay_plan', { planJson: stringify(platformJson().plan || platformJson(), '{}') });
+    $('netScanBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('net_scan', {
+        projectId: platformProject(), targets: p.targets || csv('targets'), allow: p.allow || scopeAllow(), deny: p.deny || scopeDeny(),
+        optionsJson: stringify(p.options, null),
+      });
+    };
+    $('netImportBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('net_import', { format: p.format || 'nmap_xml', content: p.content || $('adDump').value });
+    };
+    $('apiRouteBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('api_route_demo', {
+        method: p.method || 'GET', path: p.path || '/health', authorization: p.authorization || null,
+        bodyJson: stringify(p.body, null),
+      });
+    };
+    $('apiStartBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('api_server_start', {
+        bind: p.bind || '127.0.0.1:4317', token: p.token || 'change-me', allowRemote: !!p.allow_remote,
+      });
+    };
+    $('apiStopBtn').onclick = () => platformRun('api_server_stop', {});
+    $('webhookBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('webhook_dry_run', {
+        targetJson: stringify(p.target, '{}'), eventJson: stringify(p.event || 'job_completed', '"job_completed"'),
+        payloadJson: stringify(p.payload, '{}'),
+      });
+    };
+    $('trackerBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('tracker_preview', {
+        configJson: stringify(p.config, '{}'), findingJson: stringify(p.finding, '{}'),
+      });
+    };
+    $('intelPlanBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('intel_plan_updates', {
+        sourcesJson: stringify(p.sources, '[]'), nowJson: stringify(p.now, null), policyJson: stringify(p.policy, null),
+      });
+    };
+    $('intelScanBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('intel_scan_pack', { content: p.content || '', license: p.license || '' });
+    };
+    $('aiBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('ai_complete_scoped', {
+        prompt: $('aiPrompt').value || p.prompt || '', agent: p.agent || 'project', projectId: platformProject() || p.project_id || 'default',
+        feature: p.feature || null, egressAllowed: !!p.egress_allowed, allowedHosts: p.allowed_hosts || [],
+        contextJson: stringify(p.context || p, '{}'),
+      });
+    };
+    $('mlAnomalyBtn').onclick = () => {
+      const p = platformJson();
+      return platformRun('ml_anomaly_score', {
+        observationJson: stringify(p.observation, '{}'), baselineJson: stringify(p.baseline, '[]'),
+      });
+    };
+
+    // --- Phase 4 operational services ---
+    const opsJson = () => {
+      const raw = $('opsInput').value.trim();
+      if (!raw) return {};
+      try { return JSON.parse(raw); } catch (e) { throw new Error('opsInput must be JSON: ' + e); }
+    };
+    // Accept a thunk so JSON parse failures are shown in opsOut rather than
+    // escaping the click handler before opsRun can catch them.
+    const opsRun = async (cmd, argFn) => {
+      try { show('opsOut', await invoke(cmd, typeof argFn === 'function' ? argFn() : argFn)); }
+      catch (e) { show('opsOut', String(e)); }
+    };
+    const opsInput = () => JSON.stringify(opsJson());
+    const opsText = () => $('opsInput').value;
+    const secretId = () => $('secretId').value.trim();
+
+    $('toolCatalogBtn').onclick = () => opsRun('tool_catalog', {});
+    $('toolApprovalBtn').onclick = () => opsRun('tool_approval_gate', () => ({ inputJson: JSON.stringify({ risk: 'high', ...opsJson() }) }));
+    $('toolSandboxBtn').onclick = () => opsRun('tool_sandbox_plan', () => ({ inputJson: opsInput() }));
+    $('toolNormalizeBtn').onclick = () => opsRun('tool_normalize', () => ({ input: opsText() }));
+    $('secretSetBtn').onclick = () => opsRun('secret_store', () => ({ inputJson: JSON.stringify({ ...opsJson(), action: 'set' }) }));
+    $('secretGetBtn').onclick = () => opsRun('secret_store', () => ({ inputJson: JSON.stringify({ ...opsJson(), action: 'get', id: opsJson().id || secretId() }) }));
+    $('secretListBtn').onclick = () => opsRun('secret_store', () => ({ inputJson: JSON.stringify({ ...opsJson(), action: 'list' }) }));
+    $('secretDeleteBtn').onclick = () => opsRun('secret_store', () => ({ inputJson: JSON.stringify({ ...opsJson(), action: 'delete', id: opsJson().id || secretId() }) }));
+    $('secretAuditBtn').onclick = () => opsRun('secret_store', () => ({ inputJson: JSON.stringify({ ...opsJson(), action: 'audit' }) }));
+    $('deliveryReviewBtn').onclick = () => opsRun('delivery_review', () => ({ inputJson: opsInput() }));
+    $('pluginVerifyBtn').onclick = () => opsRun('plugin_verify', () => ({ inputJson: opsInput() }));
+    $('pluginPlanBtn').onclick = () => opsRun('plugin_plan', () => ({ inputJson: opsInput() }));
+    $('brokerDemoBtn').onclick = () => opsRun('broker_demo', () => ({ inputJson: opsInput() }));
+    $('hardeningFuzzBtn').onclick = () => opsRun('hardening_fuzz', () => ({ inputJson: opsText().trim() || '{"seed":7,"cases":64}' }));
+    $('installerCheckBtn').onclick = () => opsRun('installer_check', () => ({ inputJson: opsInput() }));
+    $('dbPlanBtn').onclick = () => opsRun('db_plan', () => ({ inputJson: opsInput() }));
 
     init();
   </script>

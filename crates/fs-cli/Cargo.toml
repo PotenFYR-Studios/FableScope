@@ -19,3 +19,22 @@ fs-recon = { path = "../fs-recon" }
 fs-wordlists = { path = "../fs-wordlists" }
 fs-ad = { path = "../fs-ad" }
 fs-adapters = { path = "../fs-adapters" }
+fs-config = { path = "../fs-config" }
+fs-ai = { path = "../fs-ai" }
+fs-checklists = { path = "../fs-checklists" }
+fs-browser = { path = "../fs-browser" }
+fs-net = { path = "../fs-net" }
+fs-api = { path = "../fs-api" }
+fs-integrations = { path = "../fs-integrations" }
+fs-intel = { path = "../fs-intel" }
+fs-ml = { path = "../fs-ml" }
+fs-secrets = { path = "../fs-secrets" }
+fs-storage = { path = "../fs-storage" }
+fs-plugins = { path = "../fs-plugins" }
+fs-distributed = { path = "../fs-distributed" }
+fs-hardening = { path = "../fs-hardening" }
+fs-db = { path = "../fs-db" }
+uuid.workspace = true
+hex.workspace = true
+tokio = { workspace = true }
+chrono = { workspace = true }

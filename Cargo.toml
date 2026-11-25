@@ -2,6 +2,14 @@
 resolver = "3"
 members = [
   "crates/fs-core",
+  "crates/fs-http",
+  "crates/fs-bus",
+  "crates/fs-ml",
+  "crates/fs-browser",
+  "crates/fs-net",
+  "crates/fs-api",
+  "crates/fs-integrations",
+  "crates/fs-intel",
   "crates/fs-tools",
   "crates/fs-config",
   "crates/fs-storage",
@@ -16,6 +24,11 @@ members = [
   "crates/fs-wifi",
   "crates/fs-redteam",
   "crates/fs-mobile",
+  "crates/fs-secrets",
+  "crates/fs-plugins",
+  "crates/fs-distributed",
+  "crates/fs-hardening",
+  "crates/fs-db",
   "crates/fs-cli",
   "apps/desktop/src-tauri",
 ]

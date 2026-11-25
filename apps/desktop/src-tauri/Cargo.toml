@@ -12,7 +12,16 @@ serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 chrono.workspace = true
+dirs = "7"
 fs-core = { path = "../../../crates/fs-core" }
+fs-http = { path = "../../../crates/fs-http" }
+fs-bus = { path = "../../../crates/fs-bus" }
+fs-ml = { path = "../../../crates/fs-ml" }
+fs-browser = { path = "../../../crates/fs-browser" }
+fs-net = { path = "../../../crates/fs-net" }
+fs-api = { path = "../../../crates/fs-api" }
+fs-integrations = { path = "../../../crates/fs-integrations" }
+fs-intel = { path = "../../../crates/fs-intel" }
 fs-config = { path = "../../../crates/fs-config" }
 fs-storage = { path = "../../../crates/fs-storage" }
 fs-tools = { path = "../../../crates/fs-tools" }
@@ -27,3 +36,8 @@ fs-adapters = { path = "../../../crates/fs-adapters" }
 fs-wifi = { path = "../../../crates/fs-wifi" }
 fs-redteam = { path = "../../../crates/fs-redteam" }
 fs-mobile = { path = "../../../crates/fs-mobile" }
+fs-secrets = { path = "../../../crates/fs-secrets" }
+fs-plugins = { path = "../../../crates/fs-plugins" }
+fs-distributed = { path = "../../../crates/fs-distributed" }
+fs-hardening = { path = "../../../crates/fs-hardening" }
+fs-db = { path = "../../../crates/fs-db" }

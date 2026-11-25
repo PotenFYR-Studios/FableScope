@@ -13,5 +13,6 @@ uuid.workspace = true
 chrono.workspace = true
 rusqlite.workspace = true
 fs-core = { path = "../fs-core" }
+fs-bus = { path = "../fs-bus" }
 fs-config = { path = "../fs-config" }
 fs-tools = { path = "../fs-tools" }

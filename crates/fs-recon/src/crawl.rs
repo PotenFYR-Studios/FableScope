@@ -46,7 +46,12 @@ fn attr_value<'a>(tag: &'a str, attr: &str) -> Option<&'a str> {
 
 fn resolve(base: &Url, raw: &str) -> Option<String> {
     let raw = raw.trim();
-    if raw.is_empty() || raw.starts_with('#') || raw.starts_with("javascript:") || raw.starts_with("mailto:") || raw.starts_with("data:") {
+    if raw.is_empty()
+        || raw.starts_with('#')
+        || raw.starts_with("javascript:")
+        || raw.starts_with("mailto:")
+        || raw.starts_with("data:")
+    {
         return None;
     }
     base.join(raw).ok().map(|u| {
@@ -63,7 +68,10 @@ fn find_tags<'a>(body: &'a str, tag: &str) -> Vec<&'a str> {
     let mut i = 0;
     while let Some(p) = lower[i..].find(&open) {
         let start = i + p;
-        let end = body[start..].find('>').map(|e| start + e + 1).unwrap_or(body.len());
+        let end = body[start..]
+            .find('>')
+            .map(|e| start + e + 1)
+            .unwrap_or(body.len());
         out.push(&body[start..end]);
         i = end;
     }
@@ -72,7 +80,9 @@ fn find_tags<'a>(body: &'a str, tag: &str) -> Vec<&'a str> {
 
 /// Extract links, forms, JS endpoints, and query-param names from a page body.
 pub fn extract(base_url: &str, body: &str) -> PageExtract {
-    let Ok(base) = Url::parse(base_url) else { return PageExtract::default() };
+    let Ok(base) = Url::parse(base_url) else {
+        return PageExtract::default();
+    };
     let mut links: BTreeSet<String> = BTreeSet::new();
     let mut js: BTreeSet<String> = BTreeSet::new();
     let mut params: BTreeSet<String> = BTreeSet::new();
@@ -94,12 +104,18 @@ pub fn extract(base_url: &str, body: &str) -> PageExtract {
     // Forms.
     let mut forms = Vec::new();
     for ftag in find_tags(body, "form") {
-        let action = attr_value(ftag, "action").and_then(|a| resolve(&base, a)).unwrap_or_else(|| base_url.to_string());
+        let action = attr_value(ftag, "action")
+            .and_then(|a| resolve(&base, a))
+            .unwrap_or_else(|| base_url.to_string());
         let method = attr_value(ftag, "method").unwrap_or("get").to_uppercase();
         // Inputs: find input/select/textarea name= within the following slice.
         let start = body.find(ftag).map(|p| p + ftag.len()).unwrap_or(0);
         let rest = &body[start..];
-        let end = rest.to_lowercase().find("</form>").map(|e| e).unwrap_or(rest.len());
+        let end = rest
+            .to_lowercase()
+            .find("</form>")
+            .map(|e| e)
+            .unwrap_or(rest.len());
         let inner = &rest[..end];
         let mut inputs = Vec::new();
         for itag in ["input", "select", "textarea"] {
@@ -110,7 +126,11 @@ pub fn extract(base_url: &str, body: &str) -> PageExtract {
                 }
             }
         }
-        forms.push(FormInfo { action, method, inputs });
+        forms.push(FormInfo {
+            action,
+            method,
+            inputs,
+        });
     }
 
     // JS endpoints: quoted strings that look like paths/URLs, and fetch()/url:
@@ -147,11 +167,20 @@ fn looks_like_endpoint(s: &str) -> bool {
     if s.len() < 2 || s.len() > 2048 || s.contains(' ') || s.contains('\n') {
         return false;
     }
-    (s.starts_with('/') && !s.starts_with("//") && s.chars().nth(1).map(|c| c.is_ascii_alphanumeric() || c == '_').unwrap_or(false))
+    (s.starts_with('/')
+        && !s.starts_with("//")
+        && s.chars()
+            .nth(1)
+            .map(|c| c.is_ascii_alphanumeric() || c == '_')
+            .unwrap_or(false))
         || s.starts_with("http://")
         || s.starts_with("https://")
         || s.starts_with("/api/")
-        || (s.contains('/') && (s.ends_with(".json") || s.ends_with(".php") || s.ends_with(".aspx") || s.contains("/api")))
+        || (s.contains('/')
+            && (s.ends_with(".json")
+                || s.ends_with(".php")
+                || s.ends_with(".aspx")
+                || s.contains("/api")))
 }
 
 fn collect_params(url: &str, out: &mut BTreeSet<String>) {
@@ -165,14 +194,22 @@ fn collect_params(url: &str, out: &mut BTreeSet<String>) {
 /// Filter extracted links to those in scope and on the same registrable host as
 /// the base (keeps a crawl from wandering off-target).
 pub fn in_scope_links(extract: &PageExtract, base_url: &str, scope: &ScopePolicy) -> Vec<String> {
-    let base_host = Url::parse(base_url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+    let base_host = Url::parse(base_url)
+        .ok()
+        .and_then(|u| u.host_str().map(String::from))
+        .unwrap_or_default();
     extract
         .links
         .iter()
         .chain(extract.js_endpoints.iter())
         .filter(|l| {
-            let host = Url::parse(l).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
-            !host.is_empty() && host == base_host && (scope.is_allowed(&host) || scope.is_allowed(l))
+            let host = Url::parse(l)
+                .ok()
+                .and_then(|u| u.host_str().map(String::from))
+                .unwrap_or_default();
+            !host.is_empty()
+                && host == base_host
+                && (scope.is_allowed(&host) || scope.is_allowed(l))
         })
         .cloned()
         .collect::<BTreeSet<_>>()
@@ -219,14 +256,24 @@ pub async fn crawl(
         if visited.contains(&url) {
             continue;
         }
-        let host = Url::parse(&url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+        let host = Url::parse(&url)
+            .ok()
+            .and_then(|u| u.host_str().map(String::from))
+            .unwrap_or_default();
         if host.is_empty() || (!scope.is_allowed(&host) && !scope.is_allowed(&url)) {
             continue;
         }
         visited.insert(url.clone());
 
-        let Ok(resp) = client.get(&url).send().await else { continue };
-        let ct = resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        let Ok(resp) = client.get(&url).send().await else {
+            continue;
+        };
+        let ct = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
         let final_url = resp.url().to_string();
         if !ct.contains("html") {
             all_urls.insert(final_url);
@@ -287,7 +334,11 @@ mod tests {
     #[test]
     fn extracts_forms() {
         let e = extract("https://example.com/", PAGE);
-        let f = e.forms.iter().find(|f| f.action.ends_with("/login")).unwrap();
+        let f = e
+            .forms
+            .iter()
+            .find(|f| f.action.ends_with("/login"))
+            .unwrap();
         assert_eq!(f.method, "POST");
         assert!(f.inputs.contains(&"username".to_string()));
         assert!(e.param_names.contains(&"password".to_string()));
@@ -297,14 +348,21 @@ mod tests {
     fn extracts_js_endpoints() {
         let e = extract("https://example.com/", PAGE);
         assert!(e.js_endpoints.iter().any(|j| j.contains("/api/v1/users")));
-        assert!(e.js_endpoints.iter().any(|j| j.contains("/api/v1/orders.json")));
+        assert!(
+            e.js_endpoints
+                .iter()
+                .any(|j| j.contains("/api/v1/orders.json"))
+        );
         assert!(e.param_names.contains(&"page".to_string()));
     }
 
     #[test]
     fn scope_keeps_same_host_only() {
         let e = extract("https://example.com/", PAGE);
-        let scope = ScopePolicy { allow: vec!["example.com".into()], deny: vec![] };
+        let scope = ScopePolicy {
+            allow: vec!["example.com".into()],
+            deny: vec![],
+        };
         let links = in_scope_links(&e, "https://example.com/", &scope);
         assert!(links.iter().all(|l| l.contains("example.com")));
         assert!(!links.iter().any(|l| l.contains("evil.com")));
