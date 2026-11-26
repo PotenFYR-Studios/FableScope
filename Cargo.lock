@@ -920,7 +920,7 @@ dependencies = [
 
 [[package]]
 name = "fablescope-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -1063,7 +1063,7 @@ dependencies = [
 
 [[package]]
 name = "fs-ad"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1074,7 +1074,7 @@ dependencies = [
 
 [[package]]
 name = "fs-adapters"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "fs-core",
  "serde",
@@ -1084,7 +1084,7 @@ dependencies = [
 
 [[package]]
 name = "fs-ai"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1099,7 +1099,7 @@ dependencies = [
 
 [[package]]
 name = "fs-api"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-config",
@@ -1113,7 +1113,7 @@ dependencies = [
 
 [[package]]
 name = "fs-browser"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-config",
@@ -1126,7 +1126,7 @@ dependencies = [
 
 [[package]]
 name = "fs-bus"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1139,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "fs-checklists"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1153,7 +1153,7 @@ dependencies = [
 
 [[package]]
 name = "fs-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-ad",
@@ -1187,7 +1187,7 @@ dependencies = [
 
 [[package]]
 name = "fs-config"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1197,7 +1197,7 @@ dependencies = [
 
 [[package]]
 name = "fs-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1208,11 +1208,11 @@ dependencies = [
 
 [[package]]
 name = "fs-db"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "fs-distributed"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "serde",
@@ -1223,7 +1223,7 @@ dependencies = [
 
 [[package]]
 name = "fs-hardening"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "serde_json",
@@ -1233,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "fs-http"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-config",
@@ -1250,7 +1250,7 @@ dependencies = [
 
 [[package]]
 name = "fs-integrations"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-config",
@@ -1265,7 +1265,7 @@ dependencies = [
 
 [[package]]
 name = "fs-intel"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-config",
@@ -1280,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "fs-ml"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1289,7 +1289,7 @@ dependencies = [
 
 [[package]]
 name = "fs-mobile"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "fs-net"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-config",
@@ -1317,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "fs-oob"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1331,7 +1331,7 @@ dependencies = [
 
 [[package]]
 name = "fs-plugins"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "serde",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "fs-recon"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1357,7 +1357,7 @@ dependencies = [
 
 [[package]]
 name = "fs-redteam"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1368,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "fs-reporting"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1382,7 +1382,7 @@ dependencies = [
 
 [[package]]
 name = "fs-secrets"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aes-gcm",
  "chrono",
@@ -1397,7 +1397,7 @@ dependencies = [
 
 [[package]]
 name = "fs-storage"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-bus",
@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "fs-tools"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -1431,7 +1431,7 @@ dependencies = [
 
 [[package]]
 name = "fs-wifi"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "fs-core",
@@ -1442,7 +1442,7 @@ dependencies = [
 
 [[package]]
 name = "fs-wordlists"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "hex",

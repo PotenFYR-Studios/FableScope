@@ -138,7 +138,14 @@ fn health() -> &'static str {
 #[tauri::command]
 fn app_info(state: State<'_, Mutex<AppState>>) -> Result<serde_json::Value, String> {
     let st = state.lock().map_err(|_| "state lock")?;
-    Ok(serde_json::json!({ "db_path": st.db_path, "modules": builtin_modules() }))
+    Ok(serde_json::json!({
+        "db_path": st.db_path,
+        "modules": builtin_modules(),
+        "product": "FableScope",
+        "version": env!("CARGO_PKG_VERSION"),
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+    }))
 }
 
 #[tauri::command]

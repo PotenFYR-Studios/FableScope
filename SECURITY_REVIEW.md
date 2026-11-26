@@ -128,3 +128,30 @@ operator.
    redaction, encrypt storage, and control retention and sharing.
 7. Isolate engagements, rotate credentials, and keep the OS, Rust toolchain
    and third-party dependencies patched.
+
+## Desktop webview surface (v1.0)
+
+The UI runs in the system webview from bundled local assets only.
+
+* **Strict CSP.** `app.security.csp` allows `script-src 'self'`,
+  `style-src 'self' 'unsafe-inline'` (the UI sets element styles and ships one
+  stylesheet), `img-src 'self' data:`, `connect-src 'self' ipc:
+  http://ipc.localhost` for the Tauri IPC bridge, and `frame-src blob:` for the
+  in-app HTML report preview. `object-src`, `base-uri` and `form-action` are
+  disabled. There is no `unsafe-eval`.
+* **No remote assets.** No CDN, webfont fetch, or analytics call is made; the
+  design system is hand-written CSS and the icons are an inline SVG sprite.
+* **No HTML injection from data.** Results render through DOM construction
+  (`textContent`, `setAttribute`); `innerHTML` is used only to clear containers
+  and inject static icon markup, never with backend data. A hostile payload or
+  response body therefore cannot become markup. The only HTML rendered as HTML
+  is a report the operator explicitly generated, and it is isolated in a
+  `sandbox`ed blob iframe.
+* **Bounded blast radius of the renderer.** The webview holds no credentials;
+  every privileged action is a named IPC command that re-validates scope,
+  authorization and risk tier in Rust, so a compromised renderer still cannot
+  exceed the command surface it is granted.
+* **Preview mode.** Opening the UI in a plain browser switches to a labelled
+  fixture backend. It performs no filesystem or network work and states
+  "preview (no backend)" in the shell; it is a design-review aid, not a
+  supported operating mode.

@@ -1,8 +1,8 @@
 # FableScope
 
-FableScope is a **Rust-first, Tauri v2 desktop pentest platform** designed for authorized security testing across web, API, network, Active Directory, WiFi, mobile-assisted, red team, and enterprise environments. It is built in phases; the current service layer spans P0–P4, with live external execution deliberately adapter-gated.
+FableScope is a **Rust-first, Tauri v2 desktop pentest platform** designed for authorized security testing across web, API, network, Active Directory, WiFi, mobile-assisted, red team, and enterprise environments. **Version 1.0 ships a complete operator console**: every implemented service in the workspace is reachable from the desktop UI, and the gated surfaces say so explicitly instead of hiding behind a developer panel.
 
-> **Status:** Active implementation with all major service-layer gaps closed in tested increments. The Rust workspace and Tauri v2 shell build, and the full workspace test suite (including desktop host tests) is green. Live desktop probes/scans/checks and CLI connect scans are fail-closed on persisted project authorization; desktop tool runs require an explicit operator authorization and manifest-derived risk tier. Implemented surfaces include SQLite persistence/migrations, scoped RBAC/authorization/retest records, a typed event bus with job lifecycle/cancellation, a fail-closed AI runtime (local by default, redaction + audit + scoped agents), OWASP checklist templates/gating/execution exports, enterprise reporting (CVSS v3.1/v4.0, JSON/MD/HTML/CSV/SARIF/JSONL/PDF/DOCX/XLSX, evidence bundles), portable tool safety gates, smart wordlist packs with provenance/update decisions, native scope-checked connect scans and scanner imports, offline browser flow planning, a local authenticated management API, webhook/tracker dry-runs, SIEM/import helpers, update staging with rollback, and a headless `fablescope` CLI. **This is not a claim of full production or operational completeness:** live cloud/AD collection, radio capture, password cracking, C2/red-team execution, browser driving, distributed execution, and plugin runtime execution remain intentionally gated behind adapters, hardware, authorization, or explicit operator configuration. Desktop commands and CLI expose the safe/offline surfaces; external execution is adapter-dependent and never implied by the tests.
+> **Status (v1.0):** The Rust workspace, the Tauri v2 shell and the desktop operator console all build and the workspace test suite is green. The UI covers 147 IPC commands across 17 pages — engagement/scope/authorization, smart recon and fuzzing, web/API testing, OWASP checklists, findings and CVSS, OOB validation, AD/wireless/mobile analysis, red-team planning, reporting, the platform services tab (bus, AI, management API, integrations, knowledge, plugins, secrets, hardening) and the audit ledger. Live desktop probes/scans/checks and CLI connect scans are fail-closed on persisted project authorization; desktop tool runs require an explicit operator authorization and manifest-derived risk tier. **This is not a claim of full production or operational completeness:** live cloud/AD collection, radio capture, password cracking, C2/red-team execution, browser driving, distributed execution and plugin runtime execution remain intentionally gated behind adapters, hardware, authorization or explicit operator configuration.
 
 ---
 
@@ -13,6 +13,7 @@ FableScope is a **Rust-first, Tauri v2 desktop pentest platform** designed for a
 - [What FableScope Will Include](#what-fablescope-will-include)
 - [Architecture](#architecture)
 - [Roadmap](#roadmap)
+- [Desktop Application](#desktop-application)
 - [Phase 1: Recon & Fuzzing](#phase-1-recon--fuzzing)
 - [Recon, Asset Discovery & Cloud Exposure](#recon-asset-discovery--cloud-exposure)
 - [Wordlists, Intel & Auto-Updates](#wordlists-intel--auto-updates)
@@ -86,7 +87,7 @@ FableScope aims to be a high-performance, highly customizable security testing p
 | **AI Agents** | Project Agent, Module Agents, Providers, Audit | Scoped project/module AI agents, prompt engineering, memory, provider routing, local-only mode, audit trail | Implemented runtime (local/deterministic default, redaction, budgets, routing/fallback, schema validation, audit); remote egress opt-in |
 | **Integrations** | Tool Manager, Webhooks, Trackers, Imports | Install/check/connect/validate/run external tools, webhooks, issue trackers, imports/exports | Implemented offline (signed webhook dry-runs, Jira/GitHub/GitLab/Slack previews, SIEM export, finding import; delivery/execution gated) |
 | **Reports** | Templates, Findings, Evidence, CVSS, Export | Enterprise report templates, CVSS scoring, evidence management, multi-format export, retest tracking | Implemented (JSON/MD/HTML/CSV/SARIF/JSONL/PDF/DOCX/XLSX, evidence bundles, enterprise context, CVSS v3.1/v4.0, retest records) |
-| **Settings** | Profiles, DB, Security, UI, Keys | Project/workspace settings, DB connections, secrets, themes, keybindings, policies | Implemented locally (profiles with inheritance, redacting bundles, scope/RBAC policy, encrypted secret store, DB backup/maintenance; UI theming/keybinds still planned) |
+| **Settings** | Profiles, DB, Security, UI, Keys | Project/workspace settings, DB connections, secrets, themes, keybindings, policies | Implemented locally (profiles with inheritance, redacting bundles, scope/RBAC policy, encrypted secret store, DB backup/maintenance; dark+light themes and a command palette ship in the desktop UI) |
 
 ---
 
@@ -101,7 +102,7 @@ FableScope aims to be a high-performance, highly customizable security testing p
 | **Async runtime** | Tokio |
 | **HTTP/client** | Reqwest/Hyper-based `fs-http` abstraction |
 | **Storage** | SQLite default; PostgreSQL/MySQL/other adapters via storage trait |
-| **UI** | Tauri webview UI (React or Svelte to be finalized at scaffold time), Rust commands/events/channels |
+| **UI** | Tauri webview UI: plain ES modules + hand-written CSS design system (no bundler), Rust commands/events/channels |
 | **AI** | Provider-agnostic Rust trait layer with local/cloud adapters; optional per feature |
 | **Automation** | Job/event bus, background workers, audited external adapters |
 | **CLI/API** | Headless CLI and local authenticated management API sharing the same service layer |
@@ -196,6 +197,68 @@ Target/Asset
 - [x] P3: AD/WiFi/Red-Team/Mobile offline analysis + adapters (`fs-ad`, `fs-wifi`, `fs-redteam`, `fs-mobile`, `fs-adapters`). Live radio capture / cracking / C2 / browser-driven execution remain gated by design
 - [x] P4: Headless CLI + local management (`fs-cli` `fablescope` binary exposes recon/cvss/reporting/checklist/AI/browser/network/integration/secret/plugin/broker/hardening/DB commands; `fs-api` RBAC router + loopback listener; webhook/tracker/SIEM helpers; retest records). Distributed and plugin surfaces are offline protocol/planning only
 - [x] P4: Update engine + knowledge-pack safety (`fs-intel`: conditional checks, immutable hash staging, rollback, audit, prompt-injection/license scanning and approval gating)
+
+---
+
+## Desktop Application
+
+The desktop app is the primary product surface: a keyboard-driven operator console built on Tauri v2 that talks to the Rust service layer over 147 IPC commands. It ships as plain ES modules and hand-written CSS — **no bundler, no node_modules, no remote assets** — so the webview loads instantly, works offline, and the supply chain of a security tool stays small.
+
+### Information architecture
+
+| Group | Pages | What the operator does there |
+|---|---|---|
+| **Workspace** | Overview, Engagement | Posture at a glance; create projects, set the scope allow/deny list, record or revoke authorization, backup/export the workspace |
+| **Offensive** | Recon & fuzzing, Web & API, OOB validation, Toolkit, Wordlists | Scope-guarded probes, adaptive fuzzing and triage, crawler + WSTG analyzers + spec import, correlation-id payload minting and callback matching, password/hash/codec tooling, credential-audit planning, wordlist version pinning |
+| **Assurance** | Checklist, Findings | OWASP WSTG/ASVS/API/MASVS review with per-check status, notes, gated tool execution, promotion to findings, CVSS scoring, retest history |
+| **Specialist** | Active Directory, Wireless, Red team, Mobile | Offline artifact analysis (NTDS/secretsdump, BloodHound), capture parsing and audit planning, ATT&CK emulation plans, browser flow planning, Android manifest analysis with MASVS mapping |
+| **Deliver** | Reports | Markdown, HTML, enterprise HTML, JSON, CSV and SARIF deliverables plus confirmed-checklist appendices and project bundles |
+| **Operate** | Platform, Audit trail, Settings | Bus/jobs, scoped AI, management API, webhooks and trackers, knowledge updates, ML scoring, plugin registry, secret store, hardening checks, DB planning; unified audit ledger; config profiles and appearance |
+
+### Design system
+
+Magic-UI-style primitives are implemented natively in `apps/desktop/ui/assets/css/app.css` — dependency free, so they work in the system webview with no build step:
+
+| Component | Where it appears |
+|---|---|
+| **Shimmer button** | Primary action on every page header and hero |
+| **Border beam** | Hero card and the focus card of each workspace |
+| **Spotlight card** | Every card — radial highlight follows the pointer |
+| **Meteors** | Hero backdrop (disabled under `prefers-reduced-motion`) |
+| **Grid + radial glow** | App background, masked so it fades out down the page |
+| **Number ticker** | Dashboard KPI values animate to their real count |
+| **Coverage ring** | Checklist completion, drawn from real checklist rows |
+| **Segmented controls, tabs, drawers, toasts, command palette** | Throughout |
+
+Tokens are theme-scoped (`html[data-theme="dark|light"]`), with a light theme held to the same contrast budget. Tables are sortable and sticky-headed, results carry a rendered/raw toggle with copy and download, and every long JSON payload gets a collapsible tree.
+
+### Interaction model
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl K` | Command palette — fuzzy search over all 17 pages and the common operator actions |
+| `Ctrl R` | Reload the current page from the store |
+| `Ctrl E` | Jump to Engagement (scope + authorization) |
+| `?` | Shortcut sheet |
+| `Esc` | Close palette / drawer |
+
+The shell is responsive: full sidebar above 1080 px, icon rail down to 820 px, off-canvas drawer below that. Status is never hidden — scope, authorization, engine health and event count live in the top bar and status bar, and the hero states plainly when live runs are blocked.
+
+### Running it
+
+```bash
+# desktop app (builds the Rust shell and loads apps/desktop/ui)
+cargo run -p fablescope-desktop
+
+# release bundle (Windows: MSI/NSIS, plus the standalone exe)
+cargo build -p fablescope-desktop --release
+```
+
+The app stores data in the platform app-data directory (`fablescope.db` plus the wordlist/OOB registries). `app.withGlobalTauri` is enabled in `tauri.conf.json` so the UI can reach the IPC bridge directly; if a runtime does not expose the global event API, the shell falls back to polling `list_events`.
+
+### Browser preview mode
+
+Opening `apps/desktop/ui/index.html` through any static file server renders the full interface with a labelled fixture set and a persistent "preview (no backend)" badge. It exists so the UI can be reviewed without a Rust build; every fixture row is written to be obviously synthetic and every command that needs the core fails with an explicit message rather than pretending to work.
 
 ---
 
@@ -1152,6 +1215,8 @@ The API will bind to localhost by default, require token auth, and make remote e
 - **Performance**: virtualized tables, batched event updates, backpressure-aware rendering.
 - **Accessibility**: keyboard-first navigation, focus visibility, high-contrast mode, reduced motion.
 - **Customization**: dockable panels, command palette, module layouts, reusable presets.
+
+Status: the shipped console covers the realtime event feed (push with polling fallback), animated KPI counters, sortable sticky-headed tables, a rendered/raw result inspector with copy and download, a fuzzy command palette, dark and light themes honouring `prefers-reduced-motion`, and a fully keyboard-navigable shell. Virtualised tables for six-figure result sets and saved views remain open work.
 
 ---
 
